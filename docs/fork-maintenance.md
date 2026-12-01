@@ -230,6 +230,57 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-01 sync (foundation `3d98b7ae`, 8 commits): draft, blocked
+
+Status: **not ready to merge.** Every conflict is resolved and `pnpm fork:sync --verify` passes its
+typecheck and merge audit, and `pnpm lint` passes on Node 24. The workshop-backend unit suite still
+has failures in fork tests that pin the pre-sync outputs and open paths (see Open below), so the
+sync PR stays a draft until those are decided. The entries below record what was decided so the
+next run does not re-derive it.
+
+- **Retired (upstream does the same, checked in the merge):**
+  - The session `access` argument of `joinOutputsFanout()`: upstream filters outputs per
+    collaborator inside `deliverUserUpdates()`, which the fork's per-session filter duplicated.
+  - The owner `updateTitle` push: upstream's `storage.title` change hook marks the listing dirty.
+  - The fork's role refresh in `deliverUserUpdates()` and its loop-limit restarts in the catch and
+    the Outputs loop: upstream's pass applies the same re-admission rule, and its send-failure path
+    calls `restartIfLoopLimited`.
+  - The fork's `prompt?: true` on `BlueprintUserSummary`: upstream returns `metadata`, which carries
+    `prompt`. The blindfold guard in `overseer.ts` reads `blueprint.metadata.prompt`.
+  - The `syncOutputsTo` and `markOutputsDirty` stubs in the fork's `knitli-*` tests, which stubbed
+    methods upstream removed.
+  - `AccountChoices` in `fork/workspace-audience.ts` is presence-only (`unknown`) now that a choice
+    is an object. The attestation still counts a denied or unverified choice as audience, the
+    conservative direction for an information-flow check.
+- **Kept, re-applied on upstream's shape:**
+  - The GitLab recorded-role requirement (see the 2026-11-21 entry, updated above).
+  - The open-handoff guards in `open()`: `clientActivity()`, `assertNoRevocationPending()`, the
+    sharing-prohibited check and the role recheck, placed before upstream's record-and-seed block.
+  - Gated share-link revocation (`beginRevocation`, `scheduleRevocationRestart`), with upstream's
+    `keepUsers: string[] | "everyone"` signature.
+  - `ObserverRecord.admittedAs`: written with the publish, cleared on unreached teardown. Teardown
+    denies before it forgets, since the deny writes the record it was handed.
+  - `deleteChatAttachment()` on the owner's client interface, which drops the attachment's workbook.
+- **Open (decisions needed; these are why the PR is a draft):**
+  1. **`collaborator-bookkeeping.ts` (`runAuthorizedCollaboratorBookkeeping`)** no longer runs from
+     `open()`. Upstream's open callback replaces it: a `lateRole` requeue covers a revocation that
+     lands during the record, and seeding is gated by `mayReadChatState`. `authorized-collaborator-
+     bookkeeping.test.ts` pins the fork's wiring and now fails. The fork's helper can be re-wired
+     into upstream's callback, or both retired. Either way the guarantee (no listing left behind by
+     a concurrent revocation) needs a test that passes on the chosen path.
+  2. **`loop-limit-restart.test.ts`**: the fork's cases for refreshes, owner-profile lookup, action
+     association and blueprint propagation assume the removed paths. Upstream's fake users also lack
+     methods the new pipeline calls (`getWorkspace`, `syncWorkspaceListing`, `messageArrived`,
+     `idFromName`). These need rewriting against the send path, not patching.
+  3. **`knitli-removed-connection-reject.test.ts`** asserts a call count (5, not 1) that the same
+     fake-user gap changes.
+  4. **Survivor warnings** in the verify run: `reviewedSurvivors` acks for `PAST_LIMITS` and
+     `notShown` were retired (upstream #1285 removed the other uses). The remaining survivor report
+     lists upstream's own names in merged files (`headForMessage`, `outputsSnapshot`,
+     `userUpdateDrain`, `setDismissedFocusOffer`, GitLab test names) and the fork's legacy-role names
+     (`minAccessLevel`, `hasProjectMembership`); they are not fork usages of removed code, but they
+     still need acks with reasons before the verify stage exits 0.
+
 ### 2026-11-11 stage-2 sync: upstream's observer model, and what it retired in the fork
 
 Upstream `b0ef1d1..foundation/main` (see Open questions for the decision and the staging). The
@@ -1888,9 +1939,11 @@ ids are facet-local, not Activity ids.
 
 - **Where:** `packages/gatekeeper-gitlab/src/fork/legacy-ci-roles.ts` (Tier 1). Seams:
   `project-subresources.ts` (a recorded `project/<id>/role/<role>` ID parses with a
-  `minAccessLevel`), `gitlab.ts` (`checkSubresourceAccess()` checks that level; the verifier's
-  `hasProjectAccess`/`hasProjectPathAccess` take an optional level again) and
-  `gitlab-gatekeeper.ts` (the legacy tracker's `hasCollectionAccess`/`denyMessage`).
+  `minAccessLevel`), `gitlab.ts` (`checkSubresourceAccess()` requires that membership; the
+  verifier's `hasProjectAccess` takes an optional level, and `hasProjectPathAccess` is upstream's
+  again), and `gitlab-gatekeeper.ts` (the legacy tracker's `hasCollectionAccess`, which checks
+  the pinned project id; `denyMessage`). Re-applied on upstream's job-based model in the
+  2026-12-01 sync, which had made the recorded role the project alone.
 - **What:** upstream #1238 reports CI reads by job and, for what earlier releases recorded,
   reads a role ID as the project alone and admits any member for the marked `ci-logs` /
   `ci-test-reports` sets. The fork keeps the role for those records: Developer for

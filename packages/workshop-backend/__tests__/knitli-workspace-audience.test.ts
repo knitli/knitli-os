@@ -29,7 +29,9 @@ const MESSAGING = 1;
 const OTHER = 2;
 const AMBIENT = 3;
 const EXECUTION = 4;
-const ALL = { [MESSAGING]: 10, [OTHER]: 20, [AMBIENT]: 30, [EXECUTION]: 40 };
+const ALL = {
+  [MESSAGING]: { accountId: 10 }, [OTHER]: { accountId: 20 }, [AMBIENT]: { accountId: 30 }, [EXECUTION]: { accountId: 40 },
+};
 const SEND = { tag: "messaging.send", label: "Send a message" };
 const SEND_ACTION = {
   title: "Send a message", description: "Sends one message.", descriptionIsComplete: true,
@@ -37,7 +39,7 @@ const SEND_ACTION = {
 };
 
 function addCollaborator(impl: any, sharing: any, id: string, role: "build" | "use",
-    accountChoices: { [id: number]: number }): void {
+    accountChoices: { [id: number]: { accountId: number } }): void {
   sharing.addCollaborator({ caller: OWNER_CALLER, profile: { type: "user", id, name: id },
       grant: role === "build" ? "workspace" : { gadgetId: "g1" } });
   impl.storage.observers.put(
@@ -64,7 +66,6 @@ async function withWorkspace<T>(
     impl.users = { idFromString: (id: string) => id, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
     impl.isShareableGadget = () => true;
-    impl.syncOutputsTo = async () => true;
     let facet: Facet = { applied: [] };
     impl.getGatekeeperFacet = () => ({
       startSession: async (q: any) => { facet.queue = q; return new RpcTarget(); },
@@ -171,7 +172,8 @@ describe("attestAudience", () => {
     // their record holds no verified choice for connection 2 until their next open.
     let { audience } = await attest((impl, sharing) => {
       addCollaborator(impl, sharing, "bob", "build", ALL);
-      addCollaborator(impl, sharing, "erin", "build", { [MESSAGING]: 10, [AMBIENT]: 30, [EXECUTION]: 40 });
+      addCollaborator(impl, sharing, "erin", "build",
+        { [MESSAGING]: { accountId: 10 }, [AMBIENT]: { accountId: 30 }, [EXECUTION]: { accountId: 40 } });
     });
     expect(audience.collaborators).toEqual(["bob"]);
   });
@@ -209,8 +211,10 @@ describe("attestAudience", () => {
       sharing.addCollaborator(
           { caller: OWNER_CALLER, profile: { type: "user", id: "carol", name: "carol" }, grant: "workspace" });
       expect(sharing.getEffectiveAccess("carol")?.role).toBe("build");
-      // The remembered accounts survive, so her next open re-verifies them without asking.
-      expect(impl.storage.observers.get("carol").accountChoices).toEqual(ALL);
+      // The remembered accounts survive; the excluded gatekeeper's is marked denied, so her next open
+      // re-verifies it (upstream withholds background reads from a de-registered observer).
+      expect(impl.storage.observers.get("carol").accountChoices)
+          .toEqual({ ...ALL, [OTHER]: { accountId: 20, denied: true } });
     });
     expect(audience.collaborators).toEqual(["bob"]);
   });

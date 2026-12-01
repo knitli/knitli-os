@@ -53,7 +53,6 @@ describe("drain resume for non-agent waiters", () => {
         }),
       };
       impl.ensureAmbientCapsules = async () => {};
-      impl.syncOutputsTo = async () => true;
       let startAgent = vi.fn();
       impl.startAgent = startAgent;
       impl.getGatekeeperFacet = () => ({ applyAction: async () => {} });

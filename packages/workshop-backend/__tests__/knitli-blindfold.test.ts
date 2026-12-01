@@ -264,7 +264,6 @@ async function withBlindfoldTurn(
     };
     impl.users = { idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     impl.listConnectableVendors = async () => [];
     let kv = new Map<string, string>();
     kv.set(".adminConfig", serializeAdminConfig(DEFAULT_ADMIN_CONFIG));

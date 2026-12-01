@@ -46,7 +46,6 @@ async function withWorkspace<T>(
     };
     impl.users = { idFromString: (id: string) => id, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     let facet: Facet = { applied: [] };
     impl.getGatekeeperFacet = () => ({
       startSession: async (q: any) => { facet.queue = q; return new RpcTarget(); },

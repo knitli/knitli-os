@@ -36,7 +36,6 @@ describe("rejecting an action on a removed connection", () => {
         get: () => ({ id: { toString: () => USER.id }, whoami: async () => USER }),
       };
       impl.ensureAmbientCapsules = async () => {};
-      impl.syncOutputsTo = async () => true;
       // The live connection's facet is a fake; a removed one goes through the real lookup.
       let liveReject = vi.fn(async () => {});
       let realFacet = impl.getGatekeeperFacet.bind(impl);

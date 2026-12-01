@@ -44,7 +44,6 @@ async function withOwnerOverseer(
     };
     impl.users = { idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     using notifyClosed = new NativeRpcStub<() => void>(() => {});
     let overseer = await instance.open(USER.id, "owner-profile", notifyClosed);
     try {

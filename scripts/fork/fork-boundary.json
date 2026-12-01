@@ -573,21 +573,5 @@
       "reason": "Served verbatim to the agent as types.txt, so its doc comments are agent-visible API text: the fork drops the approval wording that action simulation keeps out of the agent's view, and states startTime's inclusive bound as X applies it (PR #79 review)."
     }
   ],
-  "reviewedSurvivors": [
-    {
-      "token": "PAST_LIMITS",
-      "path": "packages/workshop-backend/src/agent.ts",
-      "reason": "Upstream's own constant, still in its copy of this file; upstream #1285 only removed other uses."
-    },
-    {
-      "token": "notShown",
-      "path": "packages/workshop-backend/src/agent.ts",
-      "reason": "Upstream's own helper, still in its copy of this file; upstream #1285 only removed other uses."
-    },
-    {
-      "token": "notShown",
-      "path": "packages/workshop-backend/src/fork/chat-attachment-workbook.ts",
-      "reason": "A local variable of the fork's workbook summary (the sheets left undescribed), unrelated to the agent.ts helper upstream #1285 trimmed."
-    }
-  ]
+  "reviewedSurvivors": []
 }

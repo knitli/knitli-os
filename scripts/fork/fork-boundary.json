@@ -85,6 +85,10 @@
       "reason": "Unit test for the fork-owned client-activity lease (src/fork/idle-lease.ts); exact path because this package's vitest include is non-recursive."
     },
     {
+      "path": "packages/workshop-backend/__tests__/knitli-loop-limit-restart.test.ts",
+      "reason": "Fork cases for the loop-limit restart that upstream's loop-limit-restart.test.ts does not cover, kept out of that file so it stays byte-identical; exact path because this package's vitest include is non-recursive."
+    },
+    {
       "path": "packages/workshop-backend/__tests__/knitli-resource-allow-list.test.ts",
       "reason": "Unit tests for the fork's opt-in resource allow-list (enabledResources / enabledResourceTypeIds), moved out of upstream's admin-config.test.ts; exact path because this package's vitest include is non-recursive."
     },

@@ -230,56 +230,26 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
-### 2026-12-01 sync (foundation `3d98b7ae`, 8 commits): draft, blocked
+### 2026-12-03 sync (foundation `a77c93b2`, 41 commits from `2ca27fb0`): draft, blocked
 
-Status: **not ready to merge.** Every conflict is resolved and `pnpm fork:sync --verify` passes its
-typecheck and merge audit, and `pnpm lint` passes on Node 24. The workshop-backend unit suite still
-has failures in fork tests that pin the pre-sync outputs and open paths (see Open below), so the
-sync PR stays a draft until those are decided. The entries below record what was decided so the
-next run does not re-derive it.
+Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a77c93b2`, 14) into the earlier run's branch, `sync/foundation-2026-11-25`, so PR #95 carries the whole range. `pnpm fork:sync --verify` exits 0 (typecheck 105/105, merge audit clean, no survivors). `pnpm lint` passes on Node 24. The workshop-backend unit suite had 7 failing cases in 3 files before this run's fixes; one is still open (Open 1). Four integration files crash on `origin/main` as well (Open 2). Entries below not touched by this merge were not re-verified; the next run should.
 
-- **Retired (upstream does the same, checked in the merge):**
-  - The session `access` argument of `joinOutputsFanout()`: upstream filters outputs per
-    collaborator inside `deliverUserUpdates()`, which the fork's per-session filter duplicated.
-  - The owner `updateTitle` push: upstream's `storage.title` change hook marks the listing dirty.
-  - The fork's role refresh in `deliverUserUpdates()` and its loop-limit restarts in the catch and
-    the Outputs loop: upstream's pass applies the same re-admission rule, and its send-failure path
-    calls `restartIfLoopLimited`.
-  - The fork's `prompt?: true` on `BlueprintUserSummary`: upstream returns `metadata`, which carries
-    `prompt`. The blindfold guard in `overseer.ts` reads `blueprint.metadata.prompt`.
-  - The `syncOutputsTo` and `markOutputsDirty` stubs in the fork's `knitli-*` tests, which stubbed
-    methods upstream removed.
-  - `AccountChoices` in `fork/workspace-audience.ts` is presence-only (`unknown`) now that a choice
-    is an object. The attestation still counts a denied or unverified choice as audience, the
-    conservative direction for an information-flow check.
+- **Retired (upstream does the same, or the path no longer runs):**
+  - Loop-limit fork cases for collaborator listing refresh. `refreshAffectedCollaboratorListings()` now journals its updates and the send path delivers them; the listing-push and deletion cases exercise the same restart path. The blueprint-propagation case went too: its storage write has no stub a test can reach, and the deletion case goes through the same wrapped user stub.
+  - The `waited.length` count in `knitli-removed-connection-reject.test.ts`. `rejectAction()` writes the chat, and upstream's chat write queues its own background work, so a count cannot show a drain. The facet check, which a drain for the removed connection would break, remains.
+  - `assets` in the integration harness's `WORKER_CONFIG` schema. It clashed with the `Assets` type in the harness library. The runtime `delete config.assets` stays.
 - **Kept, re-applied on upstream's shape:**
-  - The GitLab recorded-role requirement (see the 2026-11-21 entry, updated above).
-  - The open-handoff guards in `open()`: `clientActivity()`, `assertNoRevocationPending()`, the
-    sharing-prohibited check and the role recheck, placed before upstream's record-and-seed block.
-  - Gated share-link revocation (`beginRevocation`, `scheduleRevocationRestart`), with upstream's
-    `keepUsers: string[] | "everyone"` signature.
-  - `ObserverRecord.admittedAs`: written with the publish, cleared on unreached teardown. Teardown
-    denies before it forgets, since the deny writes the record it was handed.
-  - `deleteChatAttachment()` on the owner's client interface, which drops the attachment's workbook.
-- **Open (decisions needed; these are why the PR is a draft):**
-  1. **`collaborator-bookkeeping.ts` (`runAuthorizedCollaboratorBookkeeping`)** no longer runs from
-     `open()`. Upstream's open callback replaces it: a `lateRole` requeue covers a revocation that
-     lands during the record, and seeding is gated by `mayReadChatState`. `authorized-collaborator-
-     bookkeeping.test.ts` pins the fork's wiring and now fails. The fork's helper can be re-wired
-     into upstream's callback, or both retired. Either way the guarantee (no listing left behind by
-     a concurrent revocation) needs a test that passes on the chosen path.
-  2. **`loop-limit-restart.test.ts`**: the fork's cases for refreshes, owner-profile lookup, action
-     association and blueprint propagation assume the removed paths. Upstream's fake users also lack
-     methods the new pipeline calls (`getWorkspace`, `syncWorkspaceListing`, `messageArrived`,
-     `idFromName`). These need rewriting against the send path, not patching.
-  3. **`knitli-removed-connection-reject.test.ts`** asserts a call count (5, not 1) that the same
-     fake-user gap changes.
-  4. **Survivor warnings** in the verify run: `reviewedSurvivors` acks for `PAST_LIMITS` and
-     `notShown` were retired (upstream #1285 removed the other uses). The remaining survivor report
-     lists upstream's own names in merged files (`headForMessage`, `outputsSnapshot`,
-     `userUpdateDrain`, `setDismissedFocusOffer`, GitLab test names) and the fork's legacy-role names
-     (`minAccessLevel`, `hasProjectMembership`); they are not fork usages of removed code, but they
-     still need acks with reasons before the verify stage exits 0.
+  - Gated share-link revocation now covers upstream's new `changeDefaultShareLink()` (`overseer.ts`). A refused change throws inside the sharing manager's transaction, with nothing revoked, so it calls `finishRevocationWithoutEffect()` and owes no restart.
+  - `revokeShareLink()` keeps the fork's `assertCanRevokeShareLink()` pre-check ahead of `beginRevocation()`, so a refusal does not restart sessions. `sharing.ts` takes upstream's body.
+  - The facet is minted per call: `getUiBundle()` and `connectToGadget()` use `await this.#facet()`, not upstream's held `this.facet`, since a reset aborts a held stub.
+  - `workshop-frontend-experimental`: `readSheet` entries in `chat/toolCalls.ts`; `promptPresets` and `voice` in `gallery/adminPreview.ts` (the fork's admin settings fields).
+  - `scripts/preview/staging-config.ts`: the fork's standalone-gatekeeper filter with upstream's Flagship binding (`flagshipAppId` in the context and in `generatePreviewConfigs()`).
+  - `__tests__/loop-limit-restart.test.ts` is byte-identical to upstream again. Its fork cases live in `__tests__/knitli-loop-limit-restart.test.ts`, a fork-owned file listed in `fork-boundary.json`. Upstream's file passes 7/7 against the merged code, so the fork's `whoami` expectation was a fixture artifact and is gone.
+  - `pnpm-lock.yaml` is upstream's lockfile regenerated from the merged manifests (`pnpm install --lockfile-only`).
+  - Generated `worker-configuration.d.ts` files take upstream's header; fork bindings already in them are kept.
+- **Open (decisions needed; these keep the PR a draft):**
+  1. **`collaborator-bookkeeping.ts` (`runAuthorizedCollaboratorBookkeeping`) has no caller in `src/`.** Upstream's open callback rechecks access after the owner-profile await and requeues a late role change (`lateRole`), which covers a revocation landing during the record. It does not reconcile a listing after an *ambiguous* record failure once authority has changed, which the fork's helper did; upstream's catch returns without reconciling. Re-wiring the helper means editing upstream's callback; retiring it gives up that reconcile. `authorized-collaborator-bookkeeping.test.ts` fails until a maintainer picks one.
+  2. **Integration: four files crash** (`open-gadget-rpc`, `openapi-publisher-auth`, `user-directory-rpc`, `voice-session-rpc`, "Worker exited unexpectedly during started state"). The same four crash on `origin/main` (`fe71d43`, built and run in a worktree), where `knitli-session-lease` also crashes; this branch passes it. The crash is pre-existing and not caused by this merge. The workerd logs show `idle session lease expired` and `Too many enabled resources for gatekeeper vendor`; the cause is not diagnosed.
 
 ### 2026-11-11 stage-2 sync: upstream's observer model, and what it retired in the fork
 

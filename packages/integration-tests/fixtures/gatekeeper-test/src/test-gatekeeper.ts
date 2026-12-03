@@ -871,8 +871,12 @@ export interface TestSession {
    */
   readValue(restricted?: boolean, ownerInvitesOnly?: boolean, excludeObservers?: string[],
             subresources?: string[]): Promise<number>;
-  /** `incomplete` omits the `descriptionIsComplete` claim, as a summary-only gatekeeper would. */
-  writeValue(value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean }): Promise<number>;
+  /**
+   * `incomplete` omits the `descriptionIsComplete` claim, as a summary-only gatekeeper would.
+   * `location` names the item the write changes, as a gatekeeper of several would.
+   */
+  writeValue(value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean; location?: string })
+      : Promise<number>;
   observe(): Promise<void>;
   act(): Promise<void>;
   bindHook(): Promise<void>;
@@ -959,7 +963,8 @@ class TestSessionTarget extends RpcTarget implements TestSession {
   }
 
   async writeValue(
-      value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean }): Promise<number> {
+      value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean; location?: string })
+      : Promise<number> {
     const id = await this.state.stageAction(this.label, value);
     try {
       await this.approvalQueue.submitAction(id, {
@@ -967,6 +972,7 @@ class TestSessionTarget extends RpcTarget implements TestSession {
         description: `Set the deterministic integration-test value to **${value}**.`,
         // The number is the whole content of the write.
         ...(opts?.incomplete ? {} : { descriptionIsComplete: true }),
+        ...(opts?.location ? { location: { anchor: opts.location, label: `Item ${opts.location}` } } : {}),
         implementsRevert: false,
         awaitDecision: true,
         actionKind: SET_VALUE_ACTION_KIND,
@@ -1157,7 +1163,17 @@ export class TestGatekeeper
         : {}),
       suggestedBindingName: "TEST_THING",
       tsType: "TestThing",
+      hasGadgetUi: true,
     };
+  }
+
+  async getGadgetUi(): Promise<{ path: string; code: string }[]> {
+    return [
+      { path: "client.js", code: `import { text } from "./ui/text.js";\n` +
+        `export default { main() { document.body.textContent = text; } };\n` },
+      { path: "ui/text.js", code: `export const text = "test UI";\n` },
+      { path: "unused.js", code: `export {};\n` },
+    ];
   }
 
   /** Admits each observer whose verifier reports none of `subresources` denied. */

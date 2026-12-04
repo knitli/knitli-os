@@ -99,8 +99,7 @@ async function withClient(
   await withImpl(async (impl, instance) => {
     impl.ensureAmbientCapsules = async () => {};
     impl.syncDirectory = () => {};
-    impl.markOutputsDirty = () => {};
-    impl.syncOutputsTo = async () => {};
+    impl.markListingDirty = () => {};
     impl.authorizeCollaborator = async () => ({ role: "build" });
     // Fork: open() re-checks the caller's effective access in the sharing table after its last
     // handoff guard, so a collaborator needs a real grant beside the stubbed authorization.

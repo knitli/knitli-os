@@ -40,6 +40,9 @@ export const useComposerAttachments = ({
 }: ComposerAttachmentsOptions) => {
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const attachmentsRef = useRef<ComposerAttachment[]>([]);
+  // Each running upload, aborted when its card is removed or the composer goes: the workspace
+  // would otherwise store the rest of the file for nothing, and nothing frees it.
+  const uploadsRef = useRef(new Map<string, AbortController>());
   const mountedRef = useRef(true);
   // Attachments handed to a send in flight: that send commits or abandons them, not an unmount.
   const sendingRef = useRef(new Set<string>());
@@ -60,6 +63,8 @@ export const useComposerAttachments = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      for (const upload of uploadsRef.current.values()) upload.abort();
+      uploadsRef.current.clear();
       const abandoned = attachmentsRef.current;
       attachmentsRef.current = [];
       for (const attachment of abandoned) {
@@ -174,6 +179,8 @@ export const useComposerAttachments = ({
   };
 
   const removeAttachment = (id: string) => {
+    uploadsRef.current.get(id)?.abort();
+    uploadsRef.current.delete(id);
     const attachment = attachmentsRef.current.find((item) => item.id === id);
     if (attachment?.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
     updateAttachments((current) => current.filter((item) => item.id !== id));

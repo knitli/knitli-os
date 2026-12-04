@@ -774,6 +774,35 @@ authorizes a read after fetching it.
 
 ## Open questions
 
+### Sync in progress: foundation 2ca27fb0..6172879f (2026-12-04, unfinished)
+
+- **State:** `sync/foundation-2026-12-04` holds the merge with upstream as its second parent, and
+  six files still carry conflict markers. Resolved so far: lockfile, `wrangler.jsonc` and
+  worker-configuration types (regenerate, do not hand-merge), `workshop-backend/package.json`
+  (fork deps kept, upstream bumps taken), and most Tier-2 seams. Its verification, lint and
+  tests have not run.
+- **Still conflicted (need a kernel-level decision):** `workshop-backend/src/overseer.ts` (18
+  hunks: user-update delivery, admission and `accountChoices`, workspace open, the fork's
+  `admittedAs` and workbook seams), `src/grep.ts` (11, bounded agent grep vs upstream's
+  `maxChars` and epoch-start), `src/agent.ts` (4), `src/user.ts` (2), `workshop-shared/src/api.ts` (2)
+  and `workshop-frontend/src/useWorkspaceOpen.ts` (2, cancel reason vs structured cancel error).
+- **Decisions taken in the merge, to review:**
+  - GitLab legacy CI roles stay enforced (fail-closed). Upstream's `project-subresources.ts` and
+    `gitlab.ts` were taken and the fork's `minAccessLevel` re-applied. The verifier's
+    `hasProjectPathAccess` now fails closed when given a level, and legacy CI sets are admitted only
+    by recorded project id; a binding without one is denied. Upstream deleted
+    `fork/legacy-ci-roles.ts` from its tree; this fork keeps it.
+  - Chat attachment uploads keep the fork's staged `uploadChatAttachment` path (the
+    "Not adopted" entry above), and keep the fork's total-size cap in `useComposerAttachments.ts`.
+    Upstream's streamed `uploadBlob` path and 100 MB limit are not adopted.
+  - AI Executor stays out of the standalone preview set (`scripts/preview/staging-config.ts` keeps
+    `isStandaloneGatekeeperPackage`), and takes upstream's Flagship binding.
+  - `gatekeeper-kit/README.md`, `server.ts` imports, `sharing.ts` (upstream's `revokeShareLink`
+    shape with the fork's `keepUsers` semantics), and the composer and attachment-viewer hooks.
+- **Where it stopped:** the kernel conflicts above. Resume with `pnpm fork:sync --verify` after
+  resolving them, then the checks in the sync procedure.
+
+
 - **Decided 2026-11-11 (maintainer): adopt upstream's subresource-based observer verification, for
   upstream's gatekeepers and for the fork's own.** Upstream's range `9092a4a..foundation/main`
   (69 commits, 804 files) moved every gatekeeper to `ObservationDescription.subresources` +

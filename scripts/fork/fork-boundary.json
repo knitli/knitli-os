@@ -577,5 +577,11 @@
       "reason": "Served verbatim to the agent as types.txt, so its doc comments are agent-visible API text: the fork drops the approval wording that action simulation keeps out of the agent's view, and states startTime's inclusive bound as X applies it (PR #79 review)."
     }
   ],
-  "reviewedSurvivors": []
+  "reviewedSurvivors": [
+    {
+      "token": "GadgetUIProps",
+      "path": "packages/workshop-frontend/src/GadgetUI.tsx",
+      "reason": "The props interface is the same in upstream's GadgetUI.tsx (it still defines and uses it). Upstream #1176 removed one indexed use, GadgetUIProps['gadget'] in an error-state type, not the name."
+    }
+  ]
 }

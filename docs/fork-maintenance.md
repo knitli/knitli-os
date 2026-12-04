@@ -230,9 +230,23 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
-### 2026-12-03 sync (foundation `a77c93b2`, 41 commits from `2ca27fb0`): draft, blocked
+### 2026-12-03 sync (foundation `6172879f`, 46 commits from `2ca27fb0`): draft, blocked
 
 Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a77c93b2`, 14) into the earlier run's branch, `sync/foundation-2026-11-25`, so PR #95 carries the whole range. `pnpm fork:sync --verify` exits 0 (typecheck 105/105, merge audit clean, no survivors). `pnpm lint` passes on Node 24. The workshop-backend unit suite had 7 failing cases in 3 files before this run's fixes; one is still open (Open 1). Four integration files crash on `origin/main` as well (Open 2). Entries below not touched by this merge were not re-verified; the next run should.
+
+- **2026-12-04 update:** upstream moved on by five commits (`a77c93b2..6172879f`: the Google Doc,
+  Sheets/Slides and Drive previews, the Drive "allow access" fix, and dependency bumps), so PR #95
+  now carries the range to `6172879f`. Decisions taken for them:
+  - `GadgetEditor.tsx`: upstream's `ClosedPreviewsMenu` and `ReconnectingChip` at the desktop spot.
+    The fork's `ConnectionChip` stays at its other three spots, since upstream dropped the
+    component from this file and the fork still ships `components/ConnectionChip.tsx`. Open: adopt
+    `ReconnectingChip` everywhere, or keep the fork's chip.
+  - `scripts/build-gatekeeper-configurator.test.ts`: the fork's import test kept, upstream's renamed
+    header taken.
+  - `fork-boundary.json`: a reviewed survivor ack for `GadgetUIProps` in `GadgetUI.tsx`. The
+    detector flagged upstream's removal of one indexed use (`GadgetUIProps['gadget']`), not the
+    interface, which both trees keep.
+  - `pnpm fork:sync --verify` exits 0 after those; `pnpm lint` passes on Node 24.
 
 - **Retired (upstream does the same, or the path no longer runs):**
   - Loop-limit fork cases for collaborator listing refresh. `refreshAffectedCollaboratorListings()` now journals its updates and the send path delivers them; the listing-push and deletion cases exercise the same restart path. The blueprint-propagation case went too: its storage write has no stub a test can reach, and the deletion case goes through the same wrapped user stub.

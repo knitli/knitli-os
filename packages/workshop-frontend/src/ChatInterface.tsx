@@ -120,6 +120,7 @@ import { PENDING_CHECKING_COPY, PENDING_ERROR_COPY } from "./Activity";
 import { WorkshopButton, WorkshopIconButton, WorkshopInput } from "./components/WorkshopControls";
 import { WebFetchRequestCard } from "./features/web-fetch/WebFetchRequestCard";
 import { PendingChangesTray } from "./features/approvals/PendingChangesTray";
+import { previewKey, previewOf, type ConnectionPreview } from "./features/connection-preview/connectionPreview";
 import {
   chatRequestIds, pendingChangeGroups, type PendingChange,
 } from "./features/approvals/pendingChangeGroups";
@@ -150,6 +151,7 @@ import { formatFullTimestamp } from "./utils/formatTimestamp";
 import { copyToClipboard } from "./clipboard";
 import { isImeComposing } from "./keyboardEvent";
 import { ChatAttachmentGrid } from "./features/chat/attachments/ChatAttachmentGrid";
+import { readChatAttachment } from "./features/chat/attachments/readChatAttachment";
 import { ChatComposer } from "./features/chat/composer/ChatComposer";
 import type { PromptPresetOption } from "./features/chat/controls/ComposerPromptSelector";
 import { FocusChip } from "./features/gadget-focus/FocusChip";
@@ -2479,6 +2481,8 @@ interface ChatInterfaceProps {
   autoApproval?: AutoApprovalChannel;
   // Opens the Activity pane, which is where a standing auto-approval rule is turned off again.
   onViewActivity?: (view: ActivityView) => void;
+  // The previews offered of what has changes waiting, and what opens one beside the chat.
+  connectionPreviews?: { offered: readonly ConnectionPreview[]; onOpen: (preview: ConnectionPreview) => void };
   sidebarMode?: boolean;
   sidebarWidth?: number;
   onSidebarResize?: (width: number) => void;
@@ -2699,6 +2703,7 @@ function ChatInterface({
   onAgentActiveChange,
   autoApproval,
   onViewActivity,
+  connectionPreviews,
   sidebarMode,
   sidebarWidth = 280,
   onSidebarResize,
@@ -2711,6 +2716,13 @@ function ChatInterface({
   paneFocus,
   onOpenFocus,
 }: ChatInterfaceProps) {
+  // The focus offer a sent message already had, with its chip or without. Kept here rather than in
+  // a composer, because a new chat's first message opens the chat, whose composer is another one.
+  const [usedFocusOffer, setUsedFocusOffer] = useState<number | null>(null);
+  const unusedPaneFocus = paneFocus?.offerId === usedFocusOffer ? undefined : paneFocus;
+  // Offers only count up, and sends in two chats can finish out of order.
+  const onFocusOfferUsed = (offerId: number) =>
+    setUsedFocusOffer((used) => used !== null && used > offerId ? used : offerId);
   // Persistent cache that survives reconnects
   const toasts = useKumoToastManager();
   const { authenticatedApi, currentUser, isCurrentUserConfirmed } = useAuthenticatedApi();
@@ -4951,6 +4963,12 @@ function ChatInterface({
       vendorBranding={vendorBranding}
       actions={trayActions}
       bulk={bulkResolve}
+      // Of the oldest request, which is the one approved first.
+      previewFor={group => {
+        const key = previewKey(previewOf(group.gatekeeperId, group.entries[0]));
+        const preview = connectionPreviews?.offered.find(offered => previewKey(offered) === key);
+        return preview && { title: preview.title, onOpen: () => connectionPreviews?.onOpen(preview) };
+      }}
     />
   );
 
@@ -6083,7 +6101,8 @@ function ChatInterface({
             }
             getOverseer={getOverseer}
             onSend={handleNewChatSend}
-            focusOffer={focusForChat(paneFocus, null)}
+            focusOffer={focusForChat(unusedPaneFocus, null)}
+            onFocusOfferUsed={onFocusOfferUsed}
             isAgentActive={false}
             models={availableModels}
             selectedModel={selectedModel === null ? null : { id: selectedModel }}
@@ -6600,8 +6619,8 @@ function ChatInterface({
                               {msg.attachments && msg.attachments.length > 0 && (
                                 <ChatAttachmentGrid
                                   attachments={msg.attachments}
-                                  loadContent={(attachment) =>
-                                    overseer.getChatAttachmentContent(msg.chatId, attachment.id)}
+                                  loadContent={(attachment, signal, limit) =>
+                                    readChatAttachment(overseer, msg.chatId, attachment, signal, limit)}
                                 />
                               )}
                               {/* A message that is only attachments has no bubble. */}
@@ -6912,7 +6931,8 @@ function ChatInterface({
                                       </button>
                                     </Tooltip>
                                   )}
-                                  {isLast && msg.code !== "usage_limit" && (
+                                  {/* A retry can't run while the workspace's storage is full. */}
+                                  {isLast && msg.code !== "usage_limit" && msg.code !== "storage_full" && (
                                     <Tooltip content={msg.code === "stopped" ? "Continue where the agent stopped." : "Retry the last action."} asChild>
                                       <button
                                         type="button"
@@ -7191,7 +7211,8 @@ function ChatInterface({
                     }
                     getOverseer={getOverseer}
                     onSend={handleSend}
-                    focusOffer={focusForChat(paneFocus, selectedChatId)}
+                    focusOffer={focusForChat(unusedPaneFocus, selectedChatId)}
+                    onFocusOfferUsed={onFocusOfferUsed}
                     conversationDraft={voice.state.pendingText || voice.state.mode === "conversation" ? {
                       text: voice.state.mode === "conversation" && !voice.state.error ? "" : voice.state.pendingText,
                       readOnly: voice.starting || voice.state.mode === "conversation" && (!voice.state.error || !!voice.state.interimTranscript),
@@ -7305,7 +7326,7 @@ function ChatInterface({
         }}
       >
         <Dialog
-          className="!z-[1000] !w-[min(440px,calc(100vw-32px))] overflow-hidden bg-kumo-base p-0 !top-[20%] !-translate-y-0"
+          className="!z-[1000] p-0 sm:w-[440px]"
           size="sm"
         >
           <div className="flex items-start justify-between gap-4 border-b border-kumo-line px-5 py-4">
@@ -7334,7 +7355,7 @@ function ChatInterface({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-kumo-line bg-kumo-base px-5 py-3">
+          <div className="flex items-center justify-end gap-2 border-t border-kumo-line px-5 py-3">
             <Dialog.Close
               render={(props) => (
                 <WorkshopButton

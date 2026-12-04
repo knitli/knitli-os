@@ -46,7 +46,6 @@ async function enableRuleAfterSubmit(restricted: boolean)
     };
     impl.users = { idFromString: (id: string) => id, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     // A facet whose apply succeeds, so an auto-approval that fires is observable as "approved".
     vi.spyOn(impl, "getGatekeeperFacet").mockReturnValue({ applyAction: async () => {} });
     let apply = vi.spyOn(impl, "applyPendingAction");

@@ -130,7 +130,6 @@ async function withOwnerOverseer(
     };
     impl.users = { idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     // The test worker binds no BLUEPRINTS KV; the admin mirror is faked instead.
     impl.env = {
       ...impl.env,

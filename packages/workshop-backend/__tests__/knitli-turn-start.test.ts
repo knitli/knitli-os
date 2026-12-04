@@ -67,7 +67,6 @@ async function withTurn(
     };
     impl.users = { idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     // No gatekeeper bindings in the test worker; the real method would log a warning and
     // return [] via its catch path, so return [] directly for quiet output.
     impl.listConnectableVendors = async () => [];

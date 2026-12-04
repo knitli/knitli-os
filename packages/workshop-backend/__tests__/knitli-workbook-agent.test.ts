@@ -195,7 +195,6 @@ describe("spreadsheet attachment in the agent", () => {
       listGatekeeperVendors: async () => [], setWorkspaceLastActive: async () => {},
     };
     impl.ownerId = OWNER_USER_ID;
-    impl.markOutputsDirty = () => {};
     impl.users = { idFromString: (id: string) => id, get: () => owner };
     using notifyClosed = new NativeRpcStub<() => void>(() => {});
     using client = await instance.open(OWNER_USER_ID, OWNER.id, notifyClosed);

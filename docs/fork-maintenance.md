@@ -1825,6 +1825,27 @@ ids are facet-local, not Activity ids.
 - **2026-10-04 sync:** upstream moved the task env declaration under `cache.env` (vp 1.0.0
   schema); the override list and test pin the nested form now. Nothing else changed.
 
+### The integration suite turns off Vitest's module cache
+
+- **Where:** `packages/workshop-backend/vitest.integration.config.ts`, one `fsModuleCache: false`
+  line in `test`, with its comment.
+- **What:** Vitest 5 caches transformed modules on disk by default. Once that cache holds a
+  file's modules, the pool replies to a file's start with every warm module's code in a single
+  WebSocket message. Two or more backend-importing files in one run reach about 2.3 MB, workerd
+  rejects that with 1009 ("Message is too large"), and the next file's worker exits with "Worker
+  exited unexpectedly during started state". The shared task route already passes
+  `--no-fsModuleCache`; the direct `test:integration` script did not, so the crash showed only there.
+  `vitest.config.ts` (the unit suite) already sets the same option for the same reason.
+- **Why:** the four files named in the 2026-12-05 report (`open-gadget-rpc`, `openapi-publisher-auth`,
+  `user-directory-rpc`, `voice-session-rpc`) and `knitli-session-lease` were not failing on their
+  own assertions. They each passed alone, and the other failures in those logs ("idle session
+  lease expired", "Too many enabled resources") are expected rejections the suites assert on.
+- **Test:** `pnpm --filter workshop-backend test:integration` (all eight files; 43 passed, 4
+  skipped, the skipped block being `open-gadget-rpc`'s pre-existing `describe.skip`).
+- **At sync:** Tier 2. If upstream sets `fsModuleCache` on this config, keep that; otherwise
+  reapply the line. The upstream `@cloudflare/vitest-plugin` pool sends all warm modules in one
+  message, which is the defect to report upstream if the cache is ever re-enabled.
+
 ### Agent turn guards (ported from twinprime19/cloudflare-os)
 
 - **What:** a turn ends visibly after 3 consecutive steps whose tool calls all failed with

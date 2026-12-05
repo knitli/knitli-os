@@ -774,6 +774,18 @@ authorizes a read after fetching it.
 
 ## Open questions
 
+- **Blocked 2026-12-05: upstream `2ca27fb0..99b03462b` (47 commits) is not synced yet.** A
+  scheduled run merged it (`pnpm fork:sync`, then backed out with `git merge --abort`; nothing
+  was committed to the sync branch). The merge had 38 conflicted files and 172 hunks: 87 in
+  `pnpm-lock.yaml` (regenerate it from the resolved manifests instead of hand-merging), 18 in
+  `workshop-backend/src/overseer.ts`, 11 in `grep.ts`, and kernel edits in `api.ts`, `server.ts`,
+  `user.ts`, `sharing.ts`, `agent.ts` and both storage schemas. Kernel-touching commits are spread
+  across the whole range (`3d98b7ae1` 19 paths, `455c40954` 22, `b355717f5` 15, `1dea84a8e` 8,
+  `88f6190d7` 7, `c3b679b0e` 6), so no cut point keeps the kernel out. Upstream also reworks the
+  Workshop UI (`3e1d97549`, behind `workshop-frontend-experimental`) and bumps jsdom 26→31,
+  puppeteer 1→2 and kumo 2.17→2.19. Suggested path: first a lockfile-only PR (the dependency
+  bumps); then Google/GitLab/gatekeeper-kit commits, which touch no kernel path; then the kernel
+  commits as a kernel-reviewed PR, one commit group at a time.
 - **Decided 2026-11-11 (maintainer): adopt upstream's subresource-based observer verification, for
   upstream's gatekeepers and for the fork's own.** Upstream's range `9092a4a..foundation/main`
   (69 commits, 804 files) moved every gatekeeper to `ObservationDescription.subresources` +

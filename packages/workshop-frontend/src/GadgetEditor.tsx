@@ -90,7 +90,6 @@ import { useActionEntries, useActions } from './useActions'
 import { ConnectionPreviewPane } from './features/connection-preview/ConnectionPreviewPane'
 import { previewKey, previewOffers, type ConnectionPreview } from './features/connection-preview/connectionPreview'
 import { ClosedPreviewsMenu } from './features/connection-preview/ClosedPreviewsMenu'
-import ReconnectingChip from './components/ReconnectingChip'
 import { useAutoOpenConnectionPreview } from './features/connection-preview/useAutoOpenConnectionPreview'
 import { usePendingConnectionPreviews } from './features/connection-preview/usePendingConnectionPreviews'
 import { usePreviewFocus } from './features/connection-preview/usePreviewFocus'
@@ -2051,7 +2050,7 @@ export default function GadgetEditor() {
 
           <ClosedPreviewsMenu previews={closedPreviews} onOpen={openConnectionPreview} />
 
-          {showReconnecting && <ReconnectingChip />}
+          <ConnectionChip lost={showReconnecting} />
 
           <WorkshopIconButton
             onClick={() => openShareModal(null)}

@@ -237,10 +237,11 @@ Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a7
 - **2026-12-04 update:** upstream moved on by five commits (`a77c93b2..6172879f`: the Google Doc,
   Sheets/Slides and Drive previews, the Drive "allow access" fix, and dependency bumps), so PR #95
   now carries the range to `6172879f`. Decisions taken for them:
-  - `GadgetEditor.tsx`: upstream's `ClosedPreviewsMenu` and `ReconnectingChip` at the desktop spot.
-    The fork's `ConnectionChip` stays at its other three spots, since upstream dropped the
-    component from this file and the fork still ships `components/ConnectionChip.tsx`. Open: adopt
-    `ReconnectingChip` everywhere, or keep the fork's chip.
+  - `GadgetEditor.tsx`: upstream's `ClosedPreviewsMenu` is taken at the desktop spot, and the fork's
+    `ConnectionChip` is kept at every spot. The chip carries the fork's connection-pause control
+    (`useConnectionPaused`, `resumeConnection`), which upstream's `ReconnectingChip` does not have, so
+    replacing it would drop a feature. Upstream's `ReconnectingChip` import is not added. Resolved
+    2026-12-05 after the earlier "adopt upstream's chip" recommendation was found to be wrong.
   - `scripts/build-gatekeeper-configurator.test.ts`: the fork's import test kept, upstream's renamed
     header taken.
   - `fork-boundary.json`: a reviewed survivor ack for `GadgetUIProps` in `GadgetUI.tsx`. The

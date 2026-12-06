@@ -52,7 +52,7 @@ import {
 import {
   requestAnthropicCompaction, supportsAnthropicCompaction, withAnthropicCompactionBlock,
 } from "./anthropic-compaction";
-import { formatGrep, type GrepScan } from "./grep";
+import { formatGrep, grepPattern, type GrepScan } from "./grep";
 import type { BlobReader } from "./git-chunked-blob";
 import { type LineSource } from "./line-window";
 import { readFileResult } from "./read-file-result";
@@ -1533,7 +1533,7 @@ In \`executeCode\`, the worktree's env binding additionally offers a programmati
 `.trim();
 
 let GREP_TOOL_DESCRIPTION = `
-Search a workpiece's files for lines matching a regular expression (JavaScript syntax, case-sensitive, matched one line at a time). Each match is reported as \`path:line:text\`, like \`grep -n\`. With \`path\` omitted the whole workpiece is searched; a file path searches that file, a directory path searches it recursively. Very long results are cut short and end with a line saying how many matches were left out; narrow the pattern or the path to see them.
+Search a workpiece's files for lines matching a regular expression (JavaScript syntax, matched one line at a time; case-sensitive unless the pattern starts with \`(?i)\`). Each match is reported as \`path:line:text\`, like \`grep -n\`. With \`path\` omitted the whole workpiece is searched; a file path searches that file, a directory path searches it recursively. Very long results are cut short and end with a line saying how many matches were left out; narrow the pattern or the path to see them.
 
 Search before reading when you don't know where something lives, especially in a worktree.
 `.trim();
@@ -1592,9 +1592,7 @@ Wire a resource from your \`env\` into a Gadget's own \`env\`, so the Gadget's c
 
 The bindings in your \`env\` belong to this chat; a Gadget's code sees only the Gadget's own bindings, which are listed in the system prompt. Use this tool to add one of your bindings to a Gadget: \`gadget\` names the target Gadget (by its name in your env), \`source\` names the resource binding to wire in, and \`name\` is the name the Gadget's code will see it as (\`env.<name>\` in server.js), defaulting to the same name as \`source\`.
 
-The addition is part of your proposed changes: like code edits, it takes permanent effect when the user accepts your changes.
-
-\`gadget\` may also name an agent spawner. The binding then goes to each agent the spawner starts, and \`source\` may also be a Gadget. Spawned agents get it only once the user accepts your changes.
+\`gadget\` may also name an agent spawner. The binding then goes to each agent the spawner starts, and \`source\` may also be a Gadget.
 
 NOTE: You do NOT need this tool to use a resource yourself with \`executeCode\` — your own bindings are already available there. ONLY use it when a Gadget's code, or a spawner's agents, need the resource.
 `.trim();
@@ -3936,7 +3934,7 @@ async function runAgentPass(
           assertNoExecutedChanges();
           let {workpieceId} =
               hooks.resolveWorkpieceRoot(resolveToolWorkpieceId(workpiece), true, chatId);
-          let re = new RegExp(pattern);
+          let re = grepPattern(pattern);
           // The same base readFile reads from: the pin base while pinned (buffered or stored),
           // else a gadget's head fixed for the turn or a worktree's accepted commit. Session
           // content overlays it either way; a gadget with no committed code has only that.

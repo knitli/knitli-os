@@ -94,6 +94,10 @@ describe("authorized collaborator bookkeeping", () => {
       .toEqual(["lookup", "record", "forget"]);
   });
 
+  it("forgets a listing a revoke landed on during a successful write, without syncing", async () => {
+    expect(await openWithScript("recorded-revoked", { revokeAt: "record" })).toEqual(["lookup", "record", "forget"]);
+  });
+
   it("leaves a failed record alone while authority is unchanged", async () => {
     expect(await openWithScript("failed-authorized", { failRecord: true })).toEqual(["lookup", "record"]);
   });

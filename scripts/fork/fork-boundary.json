@@ -555,6 +555,10 @@
     {
       "path": "docs/alarm-audit.md",
       "reason": "Audit of every Durable Object alarm() handler and the rules for new ones; upstream has no such file."
+    },
+    {
+      "path": "packages/workshop-backend/src/collaborator-bookkeeping.ts",
+      "reason": "Fork-owned helper that runs a collaborator's open bookkeeping with authority rechecked around each remote call; upstream's open callback calls it (one import and one call in overseer.ts)."
     }
   ],
   "removedUpstreamPaths": {

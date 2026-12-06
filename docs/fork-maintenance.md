@@ -264,12 +264,13 @@ Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a7
   - Generated `worker-configuration.d.ts` files take upstream's header; fork bindings already in them are kept.
 - **Commit grouping (2026-12-06):** the sync commit mixes kernel, UI and gatekeeper changes. That was accepted for PR #95 because the branch already has pushed commits. For future syncs, put kernel changes (`workshop-backend`, `workshop-shared`) in their own commit group, ahead of the UI and gatekeeper commits, as `AGENTS.md` asks.
 - **Open (decisions needed; these keep the PR a draft):**
-  1. **Collaborator bookkeeping (smaller option taken, 2026-12-06).** The fork's `collaborator-bookkeeping.ts`
-     helper is retired. Its one guarantee, reconciling the listing after an ambiguous record failure once
-     authority has changed, is now a catch-block reconcile in upstream's open callback (`overseer.ts`,
-     marked `Fork:`), which keeps upstream's late-role, seeding and resync logic. The test
-     `authorized-collaborator-bookkeeping.test.ts` drives the real open path. A fuller merge that uses
-     the helper for the whole callback is not done; it needs a maintainer decision.
+  1. **Collaborator bookkeeping (full conversion, 2026-12-06).** Upstream's open callback now calls the fork's
+     `runAuthorizedCollaboratorBookkeeping` (`src/collaborator-bookkeeping.ts`, Tier 1), with the chat-baseline
+     and seeding logic kept as its record and sync steps. Authority is rechecked around the owner lookup and
+     the listing write. After a write, a changed role is queued through the User DO's journal (upstream's
+     late-role path), and a direct reconcile covers an ambiguous write. Deliberate divergence from upstream:
+     outputs are not synced once access has changed (upstream resyncs regardless). Pinned by
+     `__tests__/authorized-collaborator-bookkeeping.test.ts`, which drives the real open path.
   2. **Integration: four files crash** (`open-gadget-rpc`, `openapi-publisher-auth`, `user-directory-rpc`, `voice-session-rpc`, "Worker exited unexpectedly during started state"). The same four crash on `origin/main` (`fe71d43`, built and run in a worktree), where `knitli-session-lease` also crashes; this branch passes it. The crash is pre-existing and not caused by this merge. The workerd logs show `idle session lease expired` and `Too many enabled resources for gatekeeper vendor`; the cause is not diagnosed.
 
 ### 2026-11-11 stage-2 sync: upstream's observer model, and what it retired in the fork

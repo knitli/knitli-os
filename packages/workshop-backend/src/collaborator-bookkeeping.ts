@@ -2,27 +2,31 @@
  * Runs a collaborator's open bookkeeping (listing the gadget on their home page, then sending
  * its outputs) with authority rechecked at every remote-call boundary. `isAuthorized` must be
  * synchronous, so no listing write or output sync follows an asynchronous gap without a fresh
- * decision. Once a write has been attempted and authority has changed, `reconcileRevokedListing`
- * runs, since the write's completion can be ambiguous (it may have created the listing).
+ * decision. If authority changes after a write succeeds, `onRecordedButUnauthorized` runs, which
+ * queues the change through the User DO's journal. If the write fails and authority has changed,
+ * `reconcileAmbiguousListing` runs, since the write's completion is unknown (it may have created
+ * the listing).
  */
 export async function runAuthorizedCollaboratorBookkeeping<OwnerProfile>({
   resolveOwnerProfile,
   isAuthorized,
   recordSharedWorkspaceOpen,
-  reconcileRevokedListing,
+  onRecordedButUnauthorized,
+  reconcileAmbiguousListing,
   syncOutputs,
   reportError,
 }: {
   resolveOwnerProfile: () => Promise<OwnerProfile>;
   isAuthorized: () => boolean;
   recordSharedWorkspaceOpen: (ownerProfile: OwnerProfile) => Promise<void>;
-  reconcileRevokedListing: () => Promise<void>;
+  onRecordedButUnauthorized: () => Promise<void>;
+  reconcileAmbiguousListing: () => Promise<void>;
   syncOutputs: () => Promise<void>;
   reportError: (operation: "record" | "reconcile" | "sync", error: unknown) => void;
 }): Promise<void> {
-  const reconcile = async (): Promise<void> => {
+  const reconcile = async (step: () => Promise<void>): Promise<void> => {
     try {
-      await reconcileRevokedListing();
+      await step();
     } catch (error) {
       reportError("reconcile", error);
     }
@@ -42,13 +46,13 @@ export async function runAuthorizedCollaboratorBookkeeping<OwnerProfile>({
     await recordSharedWorkspaceOpen(ownerProfile);
   } catch (error) {
     reportError("record", error);
-    if (!isAuthorized()) await reconcile();
+    if (!isAuthorized()) await reconcile(reconcileAmbiguousListing);
     return;
   }
 
-  // Authority changed while the write ran: reconcile the listing rather than sync outputs.
+  // Authority changed while the write ran: queue the change rather than sync outputs.
   if (!isAuthorized()) {
-    await reconcile();
+    await reconcile(onRecordedButUnauthorized);
     return;
   }
 

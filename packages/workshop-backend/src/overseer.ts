@@ -13737,9 +13737,12 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
       let gadgetId = this.impl.ctx.id.toString();
       let recorded: CollaboratorRole | null = null;
       let seeded = false;
+      // Admitted while access exists, and once a write has been attempted, still at the role it was
+      // written for: a narrowing before the write is recorded as it stands (upstream's behaviour).
       const admitted = (): boolean => !this.impl.storage.deleting.get() && !!this.impl.ownerId &&
         !this.impl.isRevocationPaused() && !this.impl.isWorkspaceSharingProhibited() &&
-        sharing.getEffectiveAccess(profileId)?.role === role;
+        (recorded === null ? sharing.getEffectiveAccess(profileId) !== undefined
+          : sharing.getEffectiveAccess(profileId)?.role === recorded);
       void runAuthorizedCollaboratorBookkeeping({
         resolveOwnerProfile: () => owner.whoami(),
         isAuthorized: admitted,
@@ -13752,7 +13755,8 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
           // cover them, and sent only if mayReadChatState() admits the collaborator through them
           // ("build" only prunes), never read again after it. Withheld (null), the listing is
           // recorded without them, and a later open seeds them.
-          let notificationBaselines = role !== "build" ? null : [...this.impl.storage.chatMeta.list()]
+          let roleAtStart = sharing.getEffectiveAccess(profileId)?.role ?? null;
+          let notificationBaselines = roleAtStart !== "build" ? null : [...this.impl.storage.chatMeta.list()]
             .filter(meta => {
               let participants = this.impl.storage.nextChatSequences.get(meta.id)?.notificationParticipants;
               return participants === undefined || participants.includes(profileId);
@@ -13776,22 +13780,29 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
               });
             }
           }
-          // Checked again after the check's awaits, in the same synchronous step as the reads.
-          if (!admitted()) return;
+          // The role recorded is the one current now, after the check's awaits.
+          let current = sharing.getEffectiveAccess(profileId)?.role ?? null;
+          if (current === null || !admitted()) return;
           // A chat deleted during the check is dropped, its starting point not read again.
-          let seed = notificationBaselines?.filter(({chatId}) => this.impl.storage.chatMeta.get(chatId)) ?? null;
-          recorded = role;
+          let seed = current !== "build" ? null :
+              notificationBaselines?.filter(({chatId}) => this.impl.storage.chatMeta.get(chatId)) ?? null;
+          recorded = current;
           await clientUser.recordSharedWorkspaceOpen(gadgetId, this.impl.storage.title.get(), ownerProfile,
-              role, seed, this.impl.storage.listingRev.get());
+              current, seed, this.impl.storage.listingRev.get());
           seeded = seed !== null;
         },
-        // Upstream's late-role requeue, plus a direct reconcile: a write whose completion was
-        // ambiguous may have created the listing, and a removal delivered before it existed is a no-op.
-        reconcileRevokedListing: async () => {
+        // Upstream's resync, then its late-role requeue (the User DO applies a journaled change to the
+        // listing it has, and a removal delivered before the listing existed is a no-op).
+        onRecordedButUnauthorized: async () => {
+          this.impl.resyncListingTo(userId, profileId);
+          let now = sharing.getEffectiveAccess(profileId)?.role ?? null;
+          if (recorded !== null && now !== recorded) this.impl.queueCollaboratorRole(userId, profileId, now);
+        },
+        // A failed write's completion is unknown, so it may have created the listing: forget it, or correct its role.
+        reconcileAmbiguousListing: async () => {
           let now = sharing.getEffectiveAccess(profileId)?.role ?? null;
           if (now === null || this.impl.isWorkspaceSharingProhibited()) await clientUser.forgetSharedWorkspace(gadgetId);
           else await clientUser.updateSharedWorkspaceRole(gadgetId, now);
-          if (recorded !== null && now !== recorded) this.impl.queueCollaboratorRole(userId, profileId, now);
         },
         syncOutputs: async () => {
           // Catch up whatever happened while they were away, once listed (their User DO ignores a

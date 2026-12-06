@@ -1046,7 +1046,10 @@ type ChatStateReaders = {
   sharing: SharingManager, throughActionId: number, gatekeepers(): GatekeeperRecord[] | undefined,
 };
 
-export class OverseerImpl implements AgentHooks {
+/** The overseer implementation that owns a workspace's state, as the collaborator open reads it (see fork/collaborator-open.ts). */
+export type OverseerImplHost = OverseerImpl;
+
+class OverseerImpl implements AgentHooks {
   public storage: OverseerStorage;
   readonly logger: ReturnType<typeof createWorkshopLogger>;
 

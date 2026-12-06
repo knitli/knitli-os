@@ -4,7 +4,7 @@
  * The authority rechecks and recovery decisions live here; upstream's open calls this once.
  */
 import type { CollaboratorRole } from "@gadgets/workshop-shared/api";
-import type { OverseerImpl } from "../overseer";
+import type { OverseerImplHost as OverseerImpl } from "../overseer";
 import type { SharingManager } from "../sharing";
 import { runAuthorizedCollaboratorBookkeeping } from "./collaborator-bookkeeping";
 

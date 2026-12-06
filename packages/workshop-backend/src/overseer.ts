@@ -3,7 +3,7 @@ import {
 } from "@gadgets/observability/fork/alarm-guard";
 import { currentApprovalWaiters, approvedActionSummary, approvedCapturedActionSummary, approvalSummaryAuthor, recoverApprovalTurn, isApprovalSummaryMessage, isUserChatParticipation } from "./fork/approval-continuation";
 import { capExecuteCodeOutput } from "./fork/turn-guards";
-import { runAuthorizedCollaboratorBookkeeping } from "./collaborator-bookkeeping";
+import { openCollaboratorBookkeeping } from "./fork/collaborator-open";
 import { rejectIfConnectionRemoved, removeConnection } from "./fork/connection-removal";
 import { assertStagedUploadSize, chatWorkbook, describeWorkbookBinding, dropWorkbook, isChatWorkbook, isSpreadsheetUpload, isWorkbookAttachment, openWorkbookSession, readWorkbookRange, stageWorkbookUpload, workbookRefFields } from "./fork/workbook-upload";
 import { deriveWorkbookBindings } from "./fork/workbook-names";
@@ -1046,7 +1046,7 @@ type ChatStateReaders = {
   sharing: SharingManager, throughActionId: number, gatekeepers(): GatekeeperRecord[] | undefined,
 };
 
-class OverseerImpl implements AgentHooks {
+export class OverseerImpl implements AgentHooks {
   public storage: OverseerStorage;
   readonly logger: ReturnType<typeof createWorkshopLogger>;
 
@@ -13731,102 +13731,9 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
         throw createOpenWorkspaceError(OPEN_WORKSPACE_ERROR_CODES.workspaceAccessDenied);
       }
 
-      // Fire-and-forget a call to the collaborator's user DO so the gadget appears on
-      // (or is refreshed on) their home page. Authority is rechecked around each remote call
-      // (see runAuthorizedCollaboratorBookkeeping).
-      let gadgetId = this.impl.ctx.id.toString();
-      let recorded: CollaboratorRole | null = null;
-      let seeded = false;
-      // Admitted while access exists, and once a write has been attempted, still at the role it was
-      // written for: a narrowing before the write is recorded as it stands (upstream's behaviour).
-      const admitted = (): boolean => !this.impl.storage.deleting.get() && !!this.impl.ownerId &&
-        !this.impl.isRevocationPaused() && !this.impl.isWorkspaceSharingProhibited() &&
-        (recorded === null ? sharing.getEffectiveAccess(profileId) !== undefined
-          : sharing.getEffectiveAccess(profileId)?.role === recorded);
-      void runAuthorizedCollaboratorBookkeeping({
-        resolveOwnerProfile: () => owner.whoami(),
-        isAuthorized: admitted,
-        recordSharedWorkspaceOpen: async (ownerProfile) => {
-          // Initial admission skips earlier alerts. Carry the timeline boundaries in this existing
-          // callback so the User DO can initialize under its thread mutex without another RPC.
-          // Enrollment is best-effort: events racing this first registration are not guaranteed;
-          // subsequent arrivals fan out normally once the User DO has recorded the listing. The
-          // starting points carry chat heads, so they are chat state: read with the readers that
-          // cover them, and sent only if mayReadChatState() admits the collaborator through them
-          // ("build" only prunes), never read again after it. Withheld (null), the listing is
-          // recorded without them, and a later open seeds them.
-          let roleAtStart = sharing.getEffectiveAccess(profileId)?.role ?? null;
-          let notificationBaselines = roleAtStart !== "build" ? null : [...this.impl.storage.chatMeta.list()]
-            .filter(meta => {
-              let participants = this.impl.storage.nextChatSequences.get(meta.id)?.notificationParticipants;
-              return participants === undefined || participants.includes(profileId);
-            })
-            .map(meta => ({
-            chatId: meta.id, notifiedThroughSequence: this.impl.nextChatSequencePeek(meta.id) - 1,
-            head: this.impl.chatHead(meta.id),
-            headUpdatedAt: this.impl.chatHeadUpdatedAt(meta),
-            hasParticipated: this.impl.chatParticipationDefault(meta.id),
-            readThroughVisibleSequence: this.impl.storage.nextChatSequences.get(meta.id)?.visibleThroughSequence ?? 0,
-          }));
-          if (notificationBaselines) {
-            try {
-              if (!await this.impl.mayReadChatState(userId, profileId, this.impl.chatStateReaders(sharing))) {
-                notificationBaselines = null;
-              }
-            } catch (error) {
-              notificationBaselines = null;
-              this.impl.logger.warn("withheld chat state from a shared gadget open", {
-                event: "shared.gadget.open.admission.failed", gadgetId, error,
-              });
-            }
-          }
-          // The role recorded is the one current now, after the check's awaits.
-          let current = sharing.getEffectiveAccess(profileId)?.role ?? null;
-          if (current === null || !admitted()) return;
-          // A chat deleted during the check is dropped, its starting point not read again.
-          let seed = current !== "build" ? null :
-              notificationBaselines?.filter(({chatId}) => this.impl.storage.chatMeta.get(chatId)) ?? null;
-          recorded = current;
-          await clientUser.recordSharedWorkspaceOpen(gadgetId, this.impl.storage.title.get(), ownerProfile,
-              current, seed, this.impl.storage.listingRev.get());
-          seeded = seed !== null;
-        },
-        // Upstream's resync, then its late-role requeue (the User DO applies a journaled change to the
-        // listing it has, and a removal delivered before the listing existed is a no-op).
-        onRecordedButUnauthorized: async () => {
-          this.impl.resyncListingTo(userId, profileId);
-          let now = sharing.getEffectiveAccess(profileId)?.role ?? null;
-          if (recorded !== null && now !== recorded) this.impl.queueCollaboratorRole(userId, profileId, now);
-        },
-        // A failed write's completion is unknown, so it may have created the listing: forget it, or correct its role.
-        reconcileAmbiguousListing: async () => {
-          let now = sharing.getEffectiveAccess(profileId)?.role ?? null;
-          if (now === null || this.impl.isWorkspaceSharingProhibited()) await clientUser.forgetSharedWorkspace(gadgetId);
-          else await clientUser.updateSharedWorkspaceRole(gadgetId, now);
-        },
-        syncOutputs: async () => {
-          // Catch up whatever happened while they were away, once listed (their User DO ignores a
-          // listing it doesn't have), their outputs as their access stands when sent.
-          this.impl.resyncListingTo(userId, profileId);
-          // A chat that asked them for a decision without enrolling them is outside the starting
-          // points; its head may have changed while their chat state was withheld, so send it
-          // again, head only, as a change of what it waits on is (see deliverDirtyChats()).
-          if (seeded) {
-            for (let counter of this.impl.storage.nextChatSequences.list()) {
-              if (counter.askedUsers?.includes(userId) && counter.notificationParticipants !== undefined &&
-                  !counter.notificationParticipants.includes(profileId) &&
-                  this.impl.storage.chatMeta.get(counter.chatId)) {
-                this.impl.queueChatRecipient(counter.chatId, userId, {headState: true});
-              }
-            }
-          }
-        },
-        reportError: (operation, error) => {
-          this.impl.logger.warn(`failed shared gadget open ${operation}`, {
-            event: `shared.gadget.open.${operation}.failed`, gadgetId, error,
-          });
-        },
-      });
+      // Fire-and-forget: list the gadget on the collaborator's home page and catch them up. The
+      // authority rechecks and recovery live in fork/collaborator-open.ts.
+      void openCollaboratorBookkeeping({ impl: this.impl, owner, clientUser, sharing, profileId, userId });
     }
 
     this.impl.recordGadgetAnalytics({

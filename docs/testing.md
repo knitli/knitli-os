@@ -16,7 +16,8 @@ A direct `test:run` script does not execute a task's `dependsOn`. When tests imp
 both entrypoints must request codegen; verify without a root prebuild or prepared snapshot.
 
 Backend unit tests use inline Miniflare bindings, not the full deployment configuration. Tests that
-read admin settings, including through `authorizeWebFetch()`, must provide a `BLUEPRINTS.get` fixture;
+read admin settings, including `fetchPolicy()` in a restricted workspace (through `authorizeFetch()`
+or `getFetcher()`), must provide a `BLUEPRINTS.get` fixture;
 returning `null` selects the default configuration. Assert async refusals with an awaited
 `.rejects.toThrow(...)`, not a synchronous `.toThrow(...)`.
 
@@ -35,7 +36,10 @@ Workshop's browser tests need Chromium installed once with
 `pnpm --filter @gadgets/workshop-frontend test:run:browser`. The `workshop-evals` unit tests run
 views in that Chromium too, through Playwright, so they need the same install. So does `gatekeeper-kit`'s
 connect-form test (`connect-form-browser.test.ts`), which submits the pasted-key form from a real
-page, because what a browser sends as `Origin` depends on the page's `Referrer-Policy`.
+page, because what a browser sends as `Origin` depends on the page's `Referrer-Policy`. The Google
+gatekeeper's preview suites (`packages/gatekeeper-google/__tests__/browser/`) need the same install
+too; they are part of its `test` task, and run alone with
+`node scripts/vp/run.ts --filter=@gadgets/google-gatekeeper test:browser`.
 
 ## Watchdog policy
 

@@ -25,7 +25,6 @@ it("returns the committed prompt sequence, not an earlier message or a command e
     };
     impl.users = {idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub};
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     using notifyClosed = new NativeRpcStub<() => void>(() => {});
     const overseer = await instance.open(user.id, "owner-profile", notifyClosed);
     try {

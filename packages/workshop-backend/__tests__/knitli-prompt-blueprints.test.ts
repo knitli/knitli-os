@@ -175,11 +175,12 @@ describe("agent blueprint-list blindfold", () => {
             {
               id: "own-plain", title: "Own Plain", description: "",
               source: { type: "imported" }, version: 1, lastUpdated: new Date(0),
+              metadata: testMetadata("Own Plain", false),
             },
             {
               id: "own-prompt", title: "Own Prompt SECRET-TITLE", description: "",
               source: { type: "imported" }, version: 1, lastUpdated: new Date(0),
-              prompt: true,
+              metadata: testMetadata("Own Prompt SECRET-TITLE", true),
             },
           ],
           listLibraryBlueprints: async (): Promise<BlueprintLibrarySummary[]> => [
@@ -236,8 +237,8 @@ describe("agent blueprint-list blindfold", () => {
       impl.storage.blueprints.put(
           { id: "plain", metadata: testMetadata("Plain", false) });
       let summaries = await impl.listBlueprints();
-      expect(summaries.find(summary => summary.id === "marked")?.prompt).toBe(true);
-      expect(summaries.find(summary => summary.id === "plain")?.prompt).toBeUndefined();
+      expect(summaries.find(summary => summary.id === "marked")?.metadata.prompt).toBe(true);
+      expect(summaries.find(summary => summary.id === "plain")?.metadata.prompt).toBeUndefined();
     });
   }, 30000);
 });

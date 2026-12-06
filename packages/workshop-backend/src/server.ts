@@ -8,7 +8,7 @@ import { validateRpc } from "capnweb-validate";
 import type { JWTPayload } from "jose";
 import { PublicApi, ROUTER_TAG_PROBE_PATH, VERSION_PATH, AuthenticatedApi, Overseer, WorkspaceMetadataWithTimestamps, AiChatAuthorInfo, RedactedAiModelConfig, AiGatewayInfo, ModelKind, ConnectedAccountsSubscriber, ConnectedAccountsFilter, GatekeeperVendorFilter, ObserverConfigCallback, BlueprintLibrarySummary, BlueprintPublicInfo, BlueprintUserSummary, BlueprintBindingAssignment, AgentSpawnerConfig, WorkpieceId, BLUEPRINT_SCREENSHOT_PATH_PREFIX, BLUEPRINT_SCREENSHOT_R2_PREFIX, blueprintScreenshotUrl, ServerConfig, CloudflareUsageInfo, CloudflareAccountOption, LoginAttempt, GatekeeperAppInfo, AdminApi, GatekeeperVendorInfo, OutputFormatOffer, ListOutputsResult, UserDirectoryRecord, createOpenWorkspaceError, getOpenWorkspaceErrorCode, OPEN_WORKSPACE_ERROR_CODES, AUTH_ERROR_CODES, createAuthError, ConnectFlowStart, NotificationSubscriber, NotificationMute, WebPushSubscription, type UnreadStateSubscriber, AdminVia, ModelReasoningInfo, WebPushSubscriptionInfo, SESSION_IDLE_CLOSE_CODE } from '@gadgets/workshop-shared/api';
 import type { UiFeatureFlags } from "@gadgets/workshop-shared/feature-flags";
-import type { UnreadStateScope } from "@gadgets/workshop-shared/api";
+import type { OutputsSubscriber, OwnBlueprintsSubscriber, UnreadStateScope, UserPreferencesUpdate, UserPreferencesSubscriber, WorkspaceHooksSubscriber, WorkspaceSummarySubscriber, WorkspacesSubscriber } from "@gadgets/workshop-shared/api";
 import { backendVersion, getServerConfig } from "./deployment-config.js";
 import { isDeploymentAdmin, isPasswordAuthEnabled, getAuthGatekeeperAllowlist } from "./auth/config.js";
 import { getAuthVendorBinding } from "./auth/auth-vendors.js";
@@ -29,6 +29,7 @@ import { blueprintContentKey, buildBlueprintArchiveStream, sanitizeBlueprintOutp
 import { BlueprintKvRecord, listFeaturedBlueprintsFromKv, readBlueprintKvRecord } from "./storage-schema/blueprints-kv.js";
 import { GatekeeperConnectCallbackImpl, GatekeeperUserSelectionExchangeImpl, normalizeUsername, UserDurableObject, CLOUDFLARE_VENDOR_ID } from "./user";
 import { OverseerDurableObject, GatekeeperLoopback, CodeModeTailLoopback, AgentSpawnerGatekeeper, GatekeeperHookLoopback, GadgetTailLoopback, AgentSelfLoopback } from "./overseer";
+import { FetchLoopback } from "./fetch-loopback";
 import { UserDirectoryDurableObject } from "./user-directory.js";
 import { AdminAuditDurableObject } from "./admin-audit.js";
 import { RpcStub as NativeRpcStub } from "cloudflare:workers";
@@ -42,6 +43,7 @@ import { deployServiceInstall, routerVersionTag } from "./deployment-updates.js"
 import { retryOnDoReset, wrapDoStubForTelemetry } from "./do-retry";
 import { deviceSessionCallback } from "./auth/device-session-callback.js";
 import { IdleSessionError } from "./fork/idle-lease";
+import { serveWorkshopPage } from "./ui-variant.js";
 
 const logger = createWorkshopLogger("workshop.server");
 
@@ -92,6 +94,9 @@ export { OverseerDurableObject, GatekeeperLoopback, GatekeeperHookLoopback,
     CodeModeTailLoopback, AgentSpawnerGatekeeper, GadgetTailLoopback,
     AgentSelfLoopback };
 
+// Re-export the loopback that applies the workspace's fetch policy.
+export { FetchLoopback };
+
 // Declare optional environment variables here since they may be omitted from wrangler.jsonc.
 type Env = Cloudflare.Env & {
   // Set these if using Cloudflare Access for authentication, otherwise username/password is used.
@@ -99,6 +104,8 @@ type Env = Cloudflare.Env & {
   CF_ACCESS_ISS?: string,  // team URL, i.e. https://<team>.cloudflareaccess.com
   DEV?: boolean;
   FLAGS?: Flagship;
+  // Bound only where the backend serves the Workshop's pages itself rather than behind the router.
+  ASSETS?: Fetcher;
 }
 
 // The User-Agent `cf-os api` (packages/api-cli) sends: `cf-os-api/<version>`.
@@ -275,6 +282,14 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
 
   getUnreadSummary() {
     return retryOnDoReset(() => this.#user.getUnreadSummary());
+  }
+
+  updatePreferences(update: UserPreferencesUpdate): Promise<void> {
+    return retryOnDoReset(() => this.#user.updatePreferences(update));
+  }
+
+  subscribeToPreferences(subscriber: RpcStub<UserPreferencesSubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToPreferences(subscriber);
   }
 
   subscribeToUnreadState(scope: UnreadStateScope,
@@ -522,8 +537,24 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
     return retryOnDoReset(() => this.#user.updatePinned(workspaceId, pinned));
   }
 
+  subscribeToWorkspaces(subscriber: RpcStub<WorkspacesSubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToWorkspaces(subscriber);
+  }
+
   listOutputs(): Promise<ListOutputsResult> {
     return this.#user.listOutputs();
+  }
+
+  subscribeToOutputs(subscriber: RpcStub<OutputsSubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToOutputs(subscriber);
+  }
+
+  subscribeToWorkspaceSummaries(subscriber: RpcStub<WorkspaceSummarySubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToWorkspaceSummaries(subscriber);
+  }
+
+  subscribeToWorkspaceHooks(subscriber: RpcStub<WorkspaceHooksSubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToWorkspaceHooks(subscriber);
   }
 
   async listOutputFormats(): Promise<OutputFormatOffer[]> {
@@ -596,6 +627,10 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
 
   async getOwnBlueprint(blueprintId: string): Promise<BlueprintUserSummary | null> {
     return retryOnDoReset(() => this.#user.getBlueprint(blueprintId));
+  }
+
+  subscribeToOwnBlueprints(subscriber: RpcStub<OwnBlueprintsSubscriber>): Promise<RpcStub<{}>> {
+    return this.#user.subscribeToOwnBlueprints(subscriber);
   }
 
   async listLibraryBlueprints(): Promise<BlueprintLibrarySummary[]> {
@@ -795,7 +830,7 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
   async listGatekeeperApps(): Promise<GatekeeperAppInfo[]> {
     // listProvidedAccounts provisions auto-provisioned accounts first (idempotent), so their apps
     // appear in the nav even before the user opens a gadget — in a single round trip.
-    let accounts = await this.#user.listProvidedAccounts();
+    let accounts = await this.#user.listProvidedAccounts(true);
     return accounts
         .filter((account: (typeof accounts)[number]) => account.description.providesUi)
         .map((account: (typeof accounts)[number]) => ({
@@ -809,7 +844,7 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
     // Self-sufficient: listProvidedAccounts provisions auto-provisioned accounts first (idempotent),
     // so a direct URL load of /gatekeepers/$id works without racing the Header's listGatekeeperApps.
     let user = this.#user;  // one stub for both calls
-    let accounts = await user.listProvidedAccounts();
+    let accounts = await user.listProvidedAccounts(true, vendorId);
     let app = accounts.find(account => account.vendorId === vendorId && account.description.providesUi);
     if (!app) return null;
     // isAdmin is supplied fresh per open so admin-gated features reflect the user's current status.
@@ -1244,6 +1279,7 @@ export default {
           { abortSignal: abortController.signal });
     }
 
+    if (env.ASSETS) return serveWorkshopPage(req, env.ASSETS);
     return new Response("Not Found", {status: 404});
   }
 } satisfies ExportedHandler<Env>;

@@ -38,7 +38,7 @@ function userTurn(sequence: number, message: string): AiChatMessage {
 
 function capturingHandle(captured: {options?: unknown, context?: any}[]) {
   return {
-    model: { id: "test", name: "test", api: "openai-completions" },
+    model: { id: "test", name: "test", api: "openai-completions", input: ["text"] },
     stream: ((_model: unknown, context: any, options?: ModelStreamOptions) => {
       captured.push({ options, context });
       return {
@@ -264,7 +264,6 @@ async function withBlindfoldTurn(
     };
     impl.users = { idFromString: (id: string) => id, idFromName: (name: string) => name, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     impl.listConnectableVendors = async () => [];
     let kv = new Map<string, string>();
     kv.set(".adminConfig", serializeAdminConfig(DEFAULT_ADMIN_CONFIG));

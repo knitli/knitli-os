@@ -15,7 +15,9 @@ import type { ActionApplyContext, WorkspaceAudience } from "@gadgets/workshop-sh
  */
 export const AUDIENCE_VENDORS: ReadonlySet<string> = new Set(["messaging", "execution", "memory"]);
 
-type AccountChoices = { [gatekeeperId: number]: number };
+// Only presence matters here: a gatekeeper with any recorded choice (denied or unverified included) counts
+// the collaborator as audience, the conservative direction for an information-flow check.
+type AccountChoices = { [gatekeeperId: number]: unknown };
 type ObserverRecordLike = {
   profileId: string; observerId: string; accountChoices: AccountChoices; admittedAs?: CollaboratorRole;
 };

@@ -34,7 +34,6 @@ async function withRemoveClient(
                     recordSharedWorkspaceOpen: async () => {} }),
     };
     impl.ensureAmbientCapsules = async () => {};
-    impl.syncOutputsTo = async () => true;
     impl.storage.gatekeepers.put({
       id: GATEKEEPER, class: {} as any, resourceTitle: "Remote thing",
       creationSpec: { type: "gatekeeper", vendorId: "testvendor", resourceUrl: "https://x.test/a",

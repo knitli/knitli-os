@@ -230,6 +230,48 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-03 sync (foundation `6172879f`, 46 commits from `2ca27fb0`): draft, blocked
+
+Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a77c93b2`, 14) into the earlier run's branch, `sync/foundation-2026-11-25`, so PR #95 carries the whole range. `pnpm fork:sync --verify` exits 0 (typecheck 105/105, merge audit clean, no survivors). `pnpm lint` passes on Node 24. The workshop-backend unit suite had 7 failing cases in 3 files before this run's fixes; one is still open (Open 1). Four integration files crash on `origin/main` as well (Open 2). Entries below not touched by this merge were not re-verified; the next run should.
+
+- **2026-12-04 update:** upstream moved on by five commits (`a77c93b2..6172879f`: the Google Doc,
+  Sheets/Slides and Drive previews, the Drive "allow access" fix, and dependency bumps), so PR #95
+  now carries the range to `6172879f`. Decisions taken for them:
+  - `GadgetEditor.tsx`: upstream's `ClosedPreviewsMenu` is taken at the desktop spot, and the fork's
+    `ConnectionChip` is kept at every spot. The chip carries the fork's connection-pause control
+    (`useConnectionPaused`, `resumeConnection`), which upstream's `ReconnectingChip` does not have, so
+    replacing it would drop a feature. Upstream's `ReconnectingChip` import is not added. Resolved
+    2026-12-05 after the earlier "adopt upstream's chip" recommendation was found to be wrong.
+  - `scripts/build-gatekeeper-configurator.test.ts`: the fork's import test kept, upstream's renamed
+    header taken.
+  - `fork-boundary.json`: a reviewed survivor ack for `GadgetUIProps` in `GadgetUI.tsx`. The
+    detector flagged upstream's removal of one indexed use (`GadgetUIProps['gadget']`), not the
+    interface, which both trees keep.
+  - `pnpm fork:sync --verify` exits 0 after those; `pnpm lint` passes on Node 24.
+
+- **Retired (upstream does the same, or the path no longer runs):**
+  - Loop-limit fork cases for collaborator listing refresh. `refreshAffectedCollaboratorListings()` now journals its updates and the send path delivers them; the listing-push and deletion cases exercise the same restart path. The blueprint-propagation case went too: its storage write has no stub a test can reach, and the deletion case goes through the same wrapped user stub.
+  - The `waited.length` count in `knitli-removed-connection-reject.test.ts`. `rejectAction()` writes the chat, and upstream's chat write queues its own background work, so a count cannot show a drain. The facet check, which a drain for the removed connection would break, remains.
+  - `assets` in the integration harness's `WORKER_CONFIG` schema. It clashed with the `Assets` type in the harness library. The runtime `delete config.assets` stays.
+- **Kept, re-applied on upstream's shape:**
+  - Gated share-link revocation now covers upstream's new `changeDefaultShareLink()` (`overseer.ts`). A refused change throws inside the sharing manager's transaction, with nothing revoked, so it calls `finishRevocationWithoutEffect()` and owes no restart.
+  - `revokeShareLink()` keeps the fork's `assertCanRevokeShareLink()` pre-check ahead of `beginRevocation()`, so a refusal does not restart sessions. `sharing.ts` takes upstream's body.
+  - The facet is minted per call: `getUiBundle()` and `connectToGadget()` use `await this.#facet()`, not upstream's held `this.facet`, since a reset aborts a held stub.
+  - `workshop-frontend-experimental`: `readSheet` entries in `chat/toolCalls.ts`; `promptPresets` and `voice` in `gallery/adminPreview.ts` (the fork's admin settings fields).
+  - `scripts/preview/staging-config.ts`: the fork's standalone-gatekeeper filter with upstream's Flagship binding (`flagshipAppId` in the context and in `generatePreviewConfigs()`).
+  - `__tests__/loop-limit-restart.test.ts` is byte-identical to upstream again. Its fork cases live in `__tests__/knitli-loop-limit-restart.test.ts`, a fork-owned file listed in `fork-boundary.json`. Upstream's file passes 7/7 against the merged code, so the fork's `whoami` expectation was a fixture artifact and is gone.
+  - `pnpm-lock.yaml` is upstream's lockfile regenerated from the merged manifests (`pnpm install --lockfile-only`).
+  - Generated `worker-configuration.d.ts` files take upstream's header; fork bindings already in them are kept.
+- **Commit grouping (2026-12-06):** the sync commit mixes kernel, UI and gatekeeper changes. That was accepted for PR #95 because the branch already has pushed commits. For future syncs, put kernel changes (`workshop-backend`, `workshop-shared`) in their own commit group, ahead of the UI and gatekeeper commits, as `AGENTS.md` asks.
+- **Open (decisions needed; these keep the PR a draft):**
+  1. **Collaborator bookkeeping (smaller option taken, 2026-12-06).** The fork's `collaborator-bookkeeping.ts`
+     helper is retired. Its one guarantee, reconciling the listing after an ambiguous record failure once
+     authority has changed, is now a catch-block reconcile in upstream's open callback (`overseer.ts`,
+     marked `Fork:`), which keeps upstream's late-role, seeding and resync logic. The test
+     `authorized-collaborator-bookkeeping.test.ts` drives the real open path. A fuller merge that uses
+     the helper for the whole callback is not done; it needs a maintainer decision.
+  2. **Integration: four files crash** (`open-gadget-rpc`, `openapi-publisher-auth`, `user-directory-rpc`, `voice-session-rpc`, "Worker exited unexpectedly during started state"). The same four crash on `origin/main` (`fe71d43`, built and run in a worktree), where `knitli-session-lease` also crashes; this branch passes it. The crash is pre-existing and not caused by this merge. The workerd logs show `idle session lease expired` and `Too many enabled resources for gatekeeper vendor`; the cause is not diagnosed.
+
 ### 2026-11-11 stage-2 sync: upstream's observer model, and what it retired in the fork
 
 Upstream `b0ef1d1..foundation/main` (see Open questions for the decision and the staging). The
@@ -277,14 +319,12 @@ the seams below were re-applied or retired on top of it.
   `Connections.tsx` (`bindCreatedConnection`), superseded by upstream #1018, so the entry
   "A new connection survives the restart its creation triggers" now covers the composer only and
   `Connections.fork.test.tsx` / `GatekeeperModal.fork.test.tsx` carry the retired expectations.
-- **Bounded agent grep:** upstream's `matchBlob()` (#817) keeps every matching line of a streamed
-  file until the output budget applies. `scanWorkpieceForGrep()` takes an optional `maxMatches`
-  (default unbounded, so `Worktree.grep()` and `structuredGrep()` are as upstream), the matchers
-  take an optional `limit`, `GrepScan.truncated` marks the cut and `formatGrep()` says `N+ more`.
-  Only the agent's `grepWorkpiece()` passes a cap (`MAX_TOOL_RESULT_CHARS`, since every shown match
-  takes a character). Drop it if upstream bounds the scan itself.
-- **Not adopted (kept):** chat attachments still upload whole (`uploadChatAttachment`), not through
-  upstream's streamed `uploadBlob`.
+- **Bounded agent grep: retired 2026-11-25.** Upstream #1230 bounds the scan itself, by output
+  characters, so the fork's `maxMatches` is gone; see the 2026-11-25 sync entry under Open
+  questions.
+- **Adopted 2026-11-26, except for spreadsheets:** the composer uploads through upstream's
+  streamed `uploadBlob`; only a spreadsheet still goes up whole (`uploadChatAttachment`). See the
+  2026-11-26 entry under Open questions.
 
 ### Web Push channel
 
@@ -841,6 +881,120 @@ authorizes a read after fetching it.
   - **Left for a kernel PR:** `VoiceSession`'s `dictate` mode, `VoiceMode`'s `"dictate"` and the
     `dictationStt` preference and admin default are unused by the UI now. Removing them changes
     `workshop-shared`'s API and the backend, so it belongs in its own reviewed change.
+- **2026-11-28 sync (foundation `062d82c4`; same PR as the three entries below): no new seams.** One
+  commit, upstream #1309 (`fetchWithAuthRetry()` stops waiting for a retry pause or a token once
+  the caller's signal aborts), in seven `gatekeeper-google` files the fork does not edit, all
+  byte-identical to upstream after the merge; no conflict and nothing changed on both sides. It
+  adds no `alarm()` handler, Durable Object class, migration or `reviewedSurvivors` ack.
+- **2026-11-27 sync (foundation `d1c2c5b9`; same PR as the two entries below): no new seams.** One
+  commit, upstream #1304 (a Google Doc run's `content` name and `elements()`, and
+  `DocStore.lists()`), in four `gatekeeper-google` files the fork does not edit; no conflict and
+  nothing changed on both sides. It adds no `alarm()` handler, Durable Object class, migration
+  or `reviewedSurvivors` ack.
+- **Seams added by the 2026-11-26 sync (foundation `73919572`; same PR as the 2026-11-25 entry
+  below).**
+  - **Adopted: upstream's streamed composer uploads (#1231), except for spreadsheets.** Upstream
+    raised the composer's per-file limit to 100 MB, dropped the per-message total, and aborts a
+    running upload when its card goes. The fork had staged every file whole through
+    `uploadChatAttachment()`, which the server bounds at 4 MiB, so keeping that would have meant
+    holding the composer to 4 MiB against upstream. `useComposerAttachments.ts` is upstream's
+    file again, plus: one branch that hands a spreadsheet to `stageSpreadsheet()`, the
+    `deleteStaged()` calls on removal and unmount, and `holdForSend`/`hasAttachments` (31 added
+    lines, none changed). The staging and its reclaim live in the fork-owned
+    `stagedSpreadsheetUpload.ts`. A spreadsheet stays staged because the server stores a parsed
+    summary and row pages under the staged ID, not the file, so there is no blob to name; it
+    keeps its own 10 MiB ceiling (`spreadsheetTypes.ts`), now below the file limit, not above it.
+    - **Given up:** an ordinary file removed from the composer after its upload finished is no
+      longer deleted from the workspace. Upstream's blobs are content-addressed and shared, so
+      they cannot be reclaimed one attachment at a time; upstream bounds them with the workspace
+      storage quota and its new storage indicator instead.
+    - **Left for a kernel PR:** `uploadChatAttachment()`'s non-spreadsheet branch (and
+      `MAX_STAGED_UPLOAD_BYTES`) has no caller in the Workshop now. Removing it narrows the
+      fork's RPC to spreadsheets, which is a `workshop-backend` change of its own.
+    - **Tests:** `useComposerAttachments.test.tsx` and `prepareChatAttachment.test.ts` are
+      byte-identical to upstream again; the fork's cases moved to
+      `useComposerAttachments.fork.test.tsx` and `prepareChatAttachment.fork.test.ts` (Tier 1).
+  - `AttachmentViewer.tsx`: upstream #1231 moved downloads onto `contents.download()` (a shared
+    read, with a busy state); the fork's `attachmentDownloadName()` is still the one call there,
+    now where upstream reads `attachment.name`.
+  - `GadgetEditor.tsx`: upstream's `WorkspaceStorageIndicator` sits before the fork's phone-width
+    `ConnectionChip`, which still replaces `ReconnectingChip` at that site.
+  - `readFile` shows images (upstream #1285): the image comes from the same resolved file the
+    text read uses, after the fork's blindfold check, and replay reads it by the recorded OID.
+    `AiToolCall`'s `imageBytes` is upstream's, beside the fork's `readSheet` call. Replay now
+    reads `handle.model.input` for every message, so a fork test's fake model handle needs an
+    `input` list (`knitli-blindfold.test.ts` gained one); the backend `tsconfig` covers `src`
+    only, so a fake without it fails at run time, not in the typecheck.
+  - Worker bundling (upstream #1284): the config generator adds `minify` and
+    `upload_source_maps` to every generated `wrangler.jsonc`, the AI Executor's included, and
+    CI's Lint job now builds the release, which fails on a Worker bundle holding a character
+    above U+00FF. Fork source that reaches a Worker bundle must keep to Latin-1 in what survives
+    minification (string literals and regular expressions; comments are dropped).
+  - Gatekeeper kit (upstream #1157, #1298, #1138, #1069): `./simulation-store` and streamed
+    `ActionFileStore` are adopted as is; no fork gatekeeper here imports either module. The
+    kit README's module table keeps the fork's `./shared-approval-queue` row after upstream's new
+    `./simulation-store` row.
+  - `reviewedSurvivors`: three acks added (two names upstream's own copy of `agent.ts` keeps, and
+    a same-named local variable in the fork's workbook summary).
+- **Seams added by the 2026-11-25 sync (foundation `b355717f`).**
+  - **Retired for upstream's version: the bounded agent grep.** Upstream #1230 bounds the scan
+    itself, by output characters rather than by match count: `scanWorkpieceForGrep()` takes
+    `maxChars`, keeps matches while their `grep -n` lines fit it, counts the rest in
+    `GrepScan.omitted`, copies each kept line out of the text it was cut from, and passes over
+    lines longer than `MAX_SEARCHED_LINE_CHARS`. That is the fork's intent, done better, so
+    `maxMatches`, the matchers' `limit`, `GrepScan.truncated` and `formatGrep`'s `N+` are gone
+    and `grep.ts` carries only the blindfold (see "Prompt presets + reasoning controls"). The
+    `grepWorkpiece` hook is upstream's again; the agent's cap is now upstream's own
+    `MAX_TOOL_RESULT_CHARS` argument. The fork cases in `knitli-deletion-fence.test.ts` went
+    with it, leaving that file the deletion fence alone.
+  - **Retired for upstream's version: rate-limited capability disposal.** Upstream #1267 adopted
+    the same behaviour (`dispose()` rejects queued and future calls, cancels the resume timer,
+    lets admitted calls settle), so `rateLimitedCapability.ts` is byte-identical to upstream and
+    `rateLimitedCapability.fork.test.ts` is deleted; upstream's own test file covers it. Only the
+    error wording differs ("has closed." for "is no longer available."), which no fork code reads.
+  - **Prompt blindfold extended to a view's data files (upstream #1275).** A view may now read any
+    `worktree://` file its answer quoted (`embeds.json`/`embeds.text`), pinned by OID in the
+    message's embeds, and a view can hand what it read back to the agent through `agent.send()`.
+    `OverseerImpl.getWorktreeFileOid()` is the one path to those bytes, so one fork line there
+    resolves a prompt file as a missing file, at the root, nested, or pending in the overlay. The
+    pin is what the Workshop frame checks (`readSnapshotFile` refuses anything unpinned), so
+    refusing the pin closes the frame read too. Test: the new case in
+    `knitli-replica-blindfold.test.ts`, which now covers both replica pulls and view pins.
+  - **The fork's staged chat attachments keep the 4 MB bound (upstream #1230).** Upstream raised
+    `MAX_CHAT_ATTACHMENT_BYTES` to 100 MB, for its streamed `uploadBlob()` path, and moved the
+    size check out of `validateChatAttachmentUpload()`, which now takes an upload's
+    `leadingBytes` rather than its whole `content` and checks only the MIME signature. The
+    fork's `uploadChatAttachment()`/`ChatAttachmentUpload`/`deleteChatAttachment` (its own RPC,
+    from the spreadsheet-attachments port; upstream has never had them) still take the bytes
+    whole, in one RPC message and one storage record, so nothing on that path would have bounded
+    them any more. `fork/workbook-upload.ts` gains `MAX_STAGED_UPLOAD_BYTES` /
+    `assertStagedUploadSize()` — 4 MiB, upstream's old limit and the frontend's
+    `MAX_CHAT_ATTACHMENT_BYTES` (`prepareChatAttachment.ts`) — and the seam in
+    `uploadChatAttachment()` calls it before anything is stored, then hands upstream's validator
+    `leadingBytes: attachment.content`. Spreadsheets keep their own 10 MiB ceiling, checked in
+    `stageWorkbookUpload()` before the parse. Since the 2026-11-26 entry above, the composer
+    sends only spreadsheets down this path, so the 4 MiB branch has no caller in the Workshop;
+    it stays as the bound on the RPC until that branch is removed.
+  - `agent.ts`: upstream's `EXECUTE_CODE_INTRO` now describes the unified fetch policy (#1211);
+    the fork's `${EXECUTE_CODE_OUTPUT_ADVICE}` line follows it unchanged. The replay's image
+    branch takes upstream's new `inline()` helper and its inline budgets, and the fork's workbook
+    replay-text branch follows it; `canInlineChatAttachmentImage`'s `maxEdge` argument is gone
+    upstream (#1230 fixed 8000 for requests up to `MAX_INLINE_ATTACHMENTS`), and the fork passed
+    only upstream's own `attachmentImageMaxEdge`, so nothing was re-applied.
+  - `overseer.ts`: upstream's storage-quota metadata (`storageBytes`, `storageBytesSubscribers`,
+    #1230) sits beside the fork's `sharingProhibited` in `WorkspaceMetadata` and in both
+    `subscribeMetadata` paths; upstream's `#epochStart` (#1282) lands beside the fork's
+    `grepWorkpiece`; `#appendWorkspaceAttachments` takes upstream's by-reference branch for a
+    blob over `MAX_BUFFERED_BLOB_SIZE` before the fork's workbook skip; and upstream removed the
+    message-total size check from `canonicalizeChatAttachmentRefs`, where the
+    fork's `workbookRefFields()` spread is unchanged.
+  - Unified fetch (upstream #1211) is adopted as is. `ApprovalQueue.getFetcher()` is upstream's
+    new member, above the fork's optional `attestAudience()` in `gatekeeper.ts`; no fork
+    gatekeeper implements it yet, and the policy reads the same `containsRestrictedData` latch the
+    fork's audience attestation reports, so a restricted workspace's fetches are confined to the
+    admin's trusted hosts with no fork change. See `docs/unified-fetch.md`.
+  - `reviewedSurvivors`: all nine 2026-11-24 acks no longer matched and were dropped; none added.
+
 - **Seams added by the 2026-11-24 sync (foundation `2ca27fb0`).**
   - `newChat()`/`sendChatMessage()` (upstream #1150, gadget focus): upstream replaced the
     positional `capsules`/`attachments`/`formats` with one `options?: ChatMessageOptions` (which
@@ -1181,8 +1335,9 @@ authorizes a read after fetching it.
     upstream's ledger callback plus the owner-only tier (`prohibitWorkspaceSharing` check and latch)
     and the `runRevocationCleanup` routing for the `ownerInvitesOnly` latch.
     `#prepareChatMessage` takes upstream's `chatId` before the fork's `hasSpeech`/`allowEmpty`.
-  - `rateLimitedCapability.ts`: the fork's disposal behaviour stays; its tests moved to
-    `rateLimitedCapability.fork.test.ts` when upstream #947 added its own test file at the old path.
+  - `rateLimitedCapability.ts`: retired in the 2026-11-25 sync. Upstream #1267 adopted the fork's
+    disposal behaviour, so the file is byte-identical to upstream again and
+    `rateLimitedCapability.fork.test.ts` is deleted.
 
 ### Credential mutation transaction hook
 
@@ -1676,6 +1831,27 @@ ids are facet-local, not Activity ids.
 - **2026-10-04 sync:** upstream moved the task env declaration under `cache.env` (vp 1.0.0
   schema); the override list and test pin the nested form now. Nothing else changed.
 
+### The integration suite turns off Vitest's module cache
+
+- **Where:** `packages/workshop-backend/vitest.integration.config.ts`, one `fsModuleCache: false`
+  line in `test`, with its comment.
+- **What:** Vitest 5 caches transformed modules on disk by default. Once that cache holds a
+  file's modules, the pool replies to a file's start with every warm module's code in a single
+  WebSocket message. Two or more backend-importing files in one run reach about 2.3 MB, workerd
+  rejects that with 1009 ("Message is too large"), and the next file's worker exits with "Worker
+  exited unexpectedly during started state". The shared task route already passes
+  `--no-fsModuleCache`; the direct `test:integration` script did not, so the crash showed only there.
+  `vitest.config.ts` (the unit suite) already sets the same option for the same reason.
+- **Why:** the four files named in the 2026-12-05 report (`open-gadget-rpc`, `openapi-publisher-auth`,
+  `user-directory-rpc`, `voice-session-rpc`) and `knitli-session-lease` were not failing on their
+  own assertions. They each passed alone, and the other failures in those logs ("idle session
+  lease expired", "Too many enabled resources") are expected rejections the suites assert on.
+- **Test:** `pnpm --filter workshop-backend test:integration` (all eight files; 43 passed, 4
+  skipped, the skipped block being `open-gadget-rpc`'s pre-existing `describe.skip`).
+- **At sync:** Tier 2. If upstream sets `fsModuleCache` on this config, keep that; otherwise
+  reapply the line. The upstream `@cloudflare/vitest-plugin` pool sends all warm modules in one
+  message, which is the defect to report upstream if the cache is ever re-enabled.
+
 ### Agent turn guards (ported from twinprime19/cloudflare-os)
 
 - **What:** a turn ends visibly after 3 consecutive steps whose tool calls all failed with
@@ -1775,9 +1951,11 @@ ids are facet-local, not Activity ids.
 
 - **Where:** `packages/gatekeeper-gitlab/src/fork/legacy-ci-roles.ts` (Tier 1). Seams:
   `project-subresources.ts` (a recorded `project/<id>/role/<role>` ID parses with a
-  `minAccessLevel`), `gitlab.ts` (`checkSubresourceAccess()` checks that level; the verifier's
-  `hasProjectAccess`/`hasProjectPathAccess` take an optional level again) and
-  `gitlab-gatekeeper.ts` (the legacy tracker's `hasCollectionAccess`/`denyMessage`).
+  `minAccessLevel`), `gitlab.ts` (`checkSubresourceAccess()` requires that membership; the
+  verifier's `hasProjectAccess` takes an optional level, and `hasProjectPathAccess` is upstream's
+  again), and `gitlab-gatekeeper.ts` (the legacy tracker's `hasCollectionAccess`, which checks
+  the pinned project id; `denyMessage`). Re-applied on upstream's job-based model in the
+  2026-12-01 sync, which had made the recorded role the project alone.
 - **What:** upstream #1238 reports CI reads by job and, for what earlier releases recorded,
   reads a role ID as the project alone and admits any member for the marked `ci-logs` /
   `ci-test-reports` sets. The fork keeps the role for those records: Developer for

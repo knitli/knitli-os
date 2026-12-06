@@ -68,9 +68,22 @@ interface TestThing {
   watch(key: string, callback: ValueHook): Promise<void>;
   /** Binds a hook the integration test delivers through \`/control/queue-hook\`. */
   subscribe(name: string, callback: ValueHook): Promise<void>;
+  /**
+   * Takes a new Fetcher for the caller's fetch policy, installs it as code the gatekeeper hosts
+   * would use, and fetches \`url\` through it.
+   */
+  fetchUrl(url: string): Promise<FetchResult>;
+  /** Fetches \`url\` through the Fetcher installed last, as the hosted code would on its own. */
+  fetchInstalled(url: string): Promise<FetchResult>;
 }
 interface ValueHook {
   onValueRequested(value: number): Promise<void>;
+}
+/** A response, with its \`Cloudflare-OS-Fetch-Refused\` header if the policy refused the request. */
+interface FetchResult {
+  status: number;
+  body: string;
+  refused?: string;
 }
 `;
 
@@ -858,8 +871,12 @@ export interface TestSession {
    */
   readValue(restricted?: boolean, ownerInvitesOnly?: boolean, excludeObservers?: string[],
             subresources?: string[]): Promise<number>;
-  /** `incomplete` omits the `descriptionIsComplete` claim, as a summary-only gatekeeper would. */
-  writeValue(value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean }): Promise<number>;
+  /**
+   * `incomplete` omits the `descriptionIsComplete` claim, as a summary-only gatekeeper would.
+   * `location` names the item the write changes, as a gatekeeper of several would.
+   */
+  writeValue(value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean; location?: string })
+      : Promise<number>;
   observe(): Promise<void>;
   act(): Promise<void>;
   bindHook(): Promise<void>;
@@ -873,6 +890,32 @@ export interface TestSession {
   subscribe(name: string, callback: RpcStub<ValueHook>): Promise<void>;
   /** Stores a persistent stub to this connection under `key`, for `/control/call-self-stub`. */
   keepSelfStub(key: string): Promise<void>;
+  /**
+   * Audits the call, takes a new Fetcher, installs it in this binding's storage in place of the
+   * last one, and fetches `url` through it, standing in for code the gatekeeper hosts.
+   */
+  fetchUrl(url: string): Promise<FetchResult>;
+  /**
+   * Fetches `url` through the Fetcher fetchUrl() installed last, taking no new one: the hosted
+   * code's own traffic between calls.
+   */
+  fetchInstalled(url: string): Promise<FetchResult>;
+}
+
+/** What a fetch through a `getFetcher()` Fetcher returned. */
+export type FetchResult = {
+  status: number;
+  body: string;
+  /** The `Cloudflare-OS-Fetch-Refused` header: why the fetch policy refused the request. */
+  refused?: string;
+};
+
+const INSTALLED_FETCHER = "installed-fetcher";
+
+async function fetchThrough(fetcher: Fetcher, url: string): Promise<FetchResult> {
+  const response = await fetcher.fetch(url);
+  const refused = response.headers.get("Cloudflare-OS-Fetch-Refused");
+  return { status: response.status, body: await response.text(), ...(refused ? { refused } : {}) };
 }
 
 /** The hook a gadget binds through `TestSession.watch()`. */
@@ -920,7 +963,8 @@ class TestSessionTarget extends RpcTarget implements TestSession {
   }
 
   async writeValue(
-      value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean }): Promise<number> {
+      value: number, opts?: { autoApprovable?: boolean; incomplete?: boolean; location?: string })
+      : Promise<number> {
     const id = await this.state.stageAction(this.label, value);
     try {
       await this.approvalQueue.submitAction(id, {
@@ -928,6 +972,7 @@ class TestSessionTarget extends RpcTarget implements TestSession {
         description: `Set the deterministic integration-test value to **${value}**.`,
         // The number is the whole content of the write.
         ...(opts?.incomplete ? {} : { descriptionIsComplete: true }),
+        ...(opts?.location ? { location: { anchor: opts.location, label: `Item ${opts.location}` } } : {}),
         implementsRevert: false,
         awaitDecision: true,
         actionKind: SET_VALUE_ACTION_KIND,
@@ -1004,6 +1049,22 @@ class TestSessionTarget extends RpcTarget implements TestSession {
 
   async keepSelfStub(key: string): Promise<void> {
     await this.state.keepSelfStub(key, await this.ctx.restore<RpcStub<ConnectionProbe>>({}));
+  }
+
+  async fetchUrl(url: string): Promise<FetchResult> {
+    await this.approvalQueue.authorizeObservation({
+      title: "Ran the test gatekeeper's fetch",
+      description: `Fetched \`${url}\` through the caller's fetch policy.`,
+    });
+    const fetcher = await this.approvalQueue.getFetcher();
+    this.ctx.storage.kv.put(INSTALLED_FETCHER, fetcher);
+    return fetchThrough(fetcher, url);
+  }
+
+  async fetchInstalled(url: string): Promise<FetchResult> {
+    const fetcher = this.ctx.storage.kv.get<Fetcher>(INSTALLED_FETCHER);
+    if (!fetcher) throw new Error("No Fetcher is installed");
+    return fetchThrough(fetcher, url);
   }
 
   [Symbol.dispose](): void {
@@ -1102,7 +1163,17 @@ export class TestGatekeeper
         : {}),
       suggestedBindingName: "TEST_THING",
       tsType: "TestThing",
+      hasGadgetUi: true,
     };
+  }
+
+  async getGadgetUi(): Promise<{ path: string; code: string }[]> {
+    return [
+      { path: "client.js", code: `import { text } from "./ui/text.js";\n` +
+        `export default { main() { document.body.textContent = text; } };\n` },
+      { path: "ui/text.js", code: `export const text = "test UI";\n` },
+      { path: "unused.js", code: `export {};\n` },
+    ];
   }
 
   /** Admits each observer whose verifier reports none of `subresources` denied. */

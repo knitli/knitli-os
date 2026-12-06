@@ -48,6 +48,8 @@ async function withImpl(
   await runInDurableObject(stub, async (instance: OverseerDurableObject) => {
     let impl = (instance as unknown as { impl: any }).impl;
     impl.ownerId = OWNER_ID;
+    // Known, so that a listing push asks the owner's user object nothing but to take it.
+    impl.ownerProfileId = "owner-profile";
     let restarts: string[] = [];
     impl.scheduleAccessRestart = async (reason: string) => { restarts.push(reason); };
     // streamGeneration is the instance's creation time, so pinning the clock pins its age.
@@ -67,22 +69,12 @@ function rejectUserCalls(impl: any, error: unknown): string[] {
   };
   let user = {
     id: { toString: () => OWNER_ID },
-    setWorkspaceLastActive: reject("setWorkspaceLastActive"),
-    syncWorkspaceOutputs: reject("syncWorkspaceOutputs"),
+    syncWorkspaceListing: reject("syncWorkspaceListing"),
     listProvidedAccounts: reject("listProvidedAccounts"),
     listModels: reject("listModels"),
     getChatContext: reject("getChatContext"),
-    whoami: reject("whoami"),
-    whoamiIfExists: reject("whoamiIfExists"),
-    getWorkspace: reject("getWorkspace"),
-    listBlueprints: reject("listBlueprints"),
-    listLibraryBlueprints: reject("listLibraryBlueprints"),
-    updateBlueprint: reject("updateBlueprint"),
-    deleteBlueprint: reject("deleteBlueprint"),
-    forgetSharedWorkspace: reject("forgetSharedWorkspace"),
-    updateSharedWorkspaceRole: reject("updateSharedWorkspaceRole"),
   };
-  impl.users = { idFromString: (id: string) => id, idFromName: (id: string) => id, get: () => user };
+  impl.users = { idFromString: (id: string) => id, get: () => user };
   return calls;
 }
 
@@ -92,9 +84,23 @@ function logged(spy: ReturnType<typeof vi.spyOn>, event: string): Record<string,
       .filter(entry => entry.event === event);
 }
 
-// The last-active bump is fire-and-forget; give its rejection a turn to be handled.
+// A listing push is fire-and-forget; give its rejection a turn to be handled.
 function settle(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+// Pushes the owner's listing again (see OverseerImpl.resyncListingTo()), waiting on the attempt as
+// a caller would (so that one after a failed push is not left for the alarm), and for the call it
+// makes and its rejection to be handled.
+async function pushListing(impl: {
+  resyncListingTo(userId: string): void, userUpdateAttempt(userId: string): Promise<void>,
+}, calls: string[]): Promise<void> {
+  let pushes = () => calls.filter(call => call === "syncWorkspaceListing").length;
+  let sent = pushes();
+  impl.resyncListingTo(OWNER_ID);
+  await impl.userUpdateAttempt(OWNER_ID).catch(() => {});
+  expect(pushes()).toBe(sent + 1);
+  await settle();
 }
 
 describe("restarting a workspace whose loop counter is exhausted", () => {
@@ -102,37 +108,17 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
     vi.restoreAllMocks();
   });
 
-  it("a refused last-active bump restarts the workspace", () => withImpl(async (impl, restarts) => {
-    let errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    let warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let calls = rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
-
-    impl.bumpLastActive();
-    await settle();
-
-    expect(calls).toEqual(["setWorkspaceLastActive"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-    // The restart is an error-level event carrying the rejection; the bump's own failure log is
-    // still written.
-    expect(logged(errors, "workspace.loop.limit.restart")).toEqual([expect.objectContaining({
-      component: "workshop.overseer",
-      gadgetId: impl.ctx.id.toString(),
-      error: expect.stringContaining(LOOP_LIMIT_MESSAGE),
-    })]);
-    expect(logged(warnings, "gadget.last.active.bump.failed")).toHaveLength(1);
-  }));
-
-  it("a refused outputs sync restarts the workspace", () => withImpl(async (impl, restarts) => {
+  it("a refused listing push restarts the workspace", () => withImpl(async (impl, restarts) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     let warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
     let calls = rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
 
-    // The sync still reports that the index did not take the snapshot, and still logs why.
-    expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+    // The push still logs why it failed.
+    await pushListing(impl, calls);
 
-    expect(calls).toEqual(["syncWorkspaceOutputs"]);
+    expect(calls).toEqual(["syncWorkspaceListing"]);
     expect(restarts).toEqual([RESTART_REASON]);
-    expect(logged(warnings, "workspace.outputs.sync.failed")).toHaveLength(1);
+    expect(logged(warnings, "workspace.listing.push.failed")).toHaveLength(1);
   }));
 
   it("a refused call through the workspace's owner stub restarts it",
@@ -163,9 +149,7 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
 
     await expect(client.listModels()).rejects.toBe(error);
 
-    // Opening the client probes the profile first (also a wrapped stub); upstream moved
-    // pinning out of the overseer, so the probe is listModels now.
-    expect(calls).toEqual(["whoami", "listModels"]);
+    expect(calls).toEqual(["listModels"]);
     expect(restarts).toEqual([RESTART_REASON]);
   }));
 
@@ -192,132 +176,6 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
         .toEqual(["refused"]);
   }));
 
-  it("a refused owner profile lookup restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-
-    await expect(impl.getOwnerProfileId()).rejects.toBe(error);
-
-    expect(calls).toEqual(["whoami"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
-
-  it("a refused blueprint library listing restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-    // The featured/formats legs read KV, not the user object; an empty mirror keeps this about
-    // the user calls.
-    impl.env = {
-      ...impl.env,
-      BLUEPRINTS: { get: async () => null },
-    };
-
-    await expect(impl.listAvailableBlueprints({ type: "user", id: OWNER_ID, name: "Owner" }))
-        .rejects.toBe(error);
-
-    expect(calls).toEqual(["listBlueprints", "listLibraryBlueprints"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
-
-  it("a refused action association restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let calls = rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
-    impl.storage.gatekeepers.put({
-      id: 1, resourceTitle: "Connection 1", class: {} as any,
-      creationSpec: {
-        type: "gatekeeper", vendorId: "messaging",
-        resourceUrl: "https://example.com/1", typeUrlPattern: "https://*",
-      },
-    });
-
-    // A gadget-caller action naming a chat posts its card through the owner's chat context (a
-    // user caller's chat is a slash command's, whose own event already shows it).
-    // Association is fire-and-forget, so settle before asserting.
-    await impl.submitAction(1, 0, {
-      title: "Do it", description: "Does it.", descriptionIsComplete: true,
-      implementsRevert: false,
-    }, { from: "gadget", gadgetId: 100, chatId: 7 });
-    await settle();
-
-    expect(calls).toEqual(["getChatContext"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-    expect(logged(warnings, "action.chat.message.post.failed")).toHaveLength(1);
-  }));
-
-  it("a refused collaborator listing refresh restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let calls = rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
-    // The journaled updates re-read each profile's access from the sharing graph, which this
-    // workspace has none of; the owner lookup it would build one from is refused too.
-    impl.getSharingManager = async () => ({
-      getEffectiveAccess: (id: string) => id === "demoted" ? { role: "use", gadgetIds: [] } : undefined,
-    });
-
-    await impl.refreshAffectedCollaboratorListings([
-      {
-        profile: { type: "user", id: "gone", name: "Gone" }, addedBy: [],
-        oldAccess: { role: "build" }, newAccess: null,
-      },
-      {
-        profile: { type: "user", id: "demoted", name: "Demoted" }, addedBy: [],
-        oldAccess: { role: "build" }, newAccess: { role: "use", gadgetIds: [] },
-      },
-    ]);
-
-    // The role updates and the scoped Outputs refresh for the one who kept access all refuse.
-    expect(calls.toSorted()).toEqual(
-        ["forgetSharedWorkspace", "syncWorkspaceOutputs", "updateSharedWorkspaceRole"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-    expect(logged(warnings, "shared.gadget.access.refresh.failed")).toHaveLength(3);
-  }));
-
-  it("a refused blueprint propagation restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-
-    // No code snapshot or screenshot: no R2, straight to the owner propagation.
-    await expect(impl.propagateBlueprint({ id: "bp1", metadata: { version: 1 } }))
-        .rejects.toBe(error);
-
-    expect(calls).toEqual(["updateBlueprint"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
-
-  it("a refused blueprint deletion restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-    impl.env = {
-      ...impl.env,
-      BLUEPRINTS: { delete: async () => {} },
-      BLUEPRINT_CONTENT: {
-        delete: async () => {},
-        list: async () => ({ objects: [], truncated: false }),
-      },
-    };
-    Object.defineProperty(impl.ctx, "exports", {
-      value: { AdminSettings: { getByName: () => ({ deleteFeaturedBlueprint: async () => {} }) } },
-      configurable: true,
-    });
-
-    await expect(impl.deleteBlueprintPropagation({ id: "bp1", metadata: { version: 1 } }))
-        .rejects.toBe(error);
-
-    expect(calls).toEqual(["deleteBlueprint"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
-
   it("no other rejection restarts the workspace", () => withImpl(async (impl, restarts) => {
     let errors = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -337,16 +195,15 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
 
     for (let rejection of rejections) {
       let calls = rejectUserCalls(impl, rejection);
-      expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+      await pushListing(impl, calls);
       await expect(impl.ensureAmbientCapsules()).rejects.toBe(rejection);
-      expect(calls).toEqual(["syncWorkspaceOutputs", "listProvidedAccounts"]);
+      expect(calls).toEqual(["syncWorkspaceListing", "listProvidedAccounts"]);
     }
     expect(restarts).toEqual([]);
     expect(logged(errors, "workspace.loop.limit.restart")).toEqual([]);
 
     // The same routes do restart on the loop-limit rejection.
-    rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
-    expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+    await pushListing(impl, rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE)));
     expect(restarts).toEqual([RESTART_REASON]);
   }));
 
@@ -356,59 +213,18 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
     let calls = rejectUserCalls(impl, new Error(LOOP_LIMIT_MESSAGE));
 
     // An instance this young may itself be the product of a restart that did not help.
-    expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+    await pushListing(impl, calls);
     await expect(impl.ensureAmbientCapsules()).rejects.toThrow(/looped back/);
-    impl.bumpLastActive();
-    await settle();
 
-    expect(calls).toEqual(["syncWorkspaceOutputs", "listProvidedAccounts", "setWorkspaceLastActive"]);
+    expect(calls).toEqual(["syncWorkspaceListing", "listProvidedAccounts"]);
     expect(restarts).toEqual([]);
     expect(logged(errors, "workspace.loop.limit.restart")).toEqual([]);
 
     // Nothing was spent on the refusals: once the instance is old enough, the next one restarts.
     vi.spyOn(Date, "now").mockReturnValue(impl.streamGeneration + MIN_AGE_MS);
-    expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+    await pushListing(impl, calls);
     expect(restarts).toEqual([RESTART_REASON]);
   }, MIN_AGE_MS - 1));
-
-  it("a refused collaborator lookup restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-    // A real build client interface over the real impl's users: addCollaborator checks the
-    // account through a wrapped stub.
-    let client = await openFakeOverseer({}, { impl: {
-      users: impl.users,
-      wrapUserDo: (stub: unknown) => impl.wrapUserDo(stub),
-    } });
-
-    await expect(client.addCollaborator("ghost", "workspace")).rejects.toBe(error);
-
-    // Opening the client probes the profile for presence first (also a wrapped stub).
-    expect(calls).toEqual(["whoami", "whoamiIfExists"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
-
-  it("a refused first-open ownership check restarts the workspace",
-      () => withImpl(async (impl, restarts) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let error = new Error(LOOP_LIMIT_MESSAGE);
-    let calls = rejectUserCalls(impl, error);
-
-    // Owner unset: open takes the first-open path, whose ownership check is the first user
-    // call. It rejects before any client exists, so no presence probe precedes it.
-    await expect(openFakeOverseer({}, {
-      impl: {
-        ownerId: undefined,
-        users: impl.users,
-        wrapUserDo: (stub: unknown) => impl.wrapUserDo(stub),
-      },
-    })).rejects.toBe(error);
-
-    expect(calls).toEqual(["getWorkspace"]);
-    expect(restarts).toEqual([RESTART_REASON]);
-  }));
 
   it("an instance restarts at most once, however many calls are refused",
       () => withImpl(async (impl, restarts) => {
@@ -418,15 +234,15 @@ describe("restarting a workspace whose loop counter is exhausted", () => {
 
     // Every call fails while the counter is exhausted, and they arrive faster than the restart.
     await Promise.all([
-      impl.syncOutputsTo(impl.users.get(OWNER_ID)),
-      impl.syncOutputsTo(impl.users.get(OWNER_ID)),
+      pushListing(impl, calls),
       expect(impl.ensureAmbientCapsules()).rejects.toThrow(/looped back/),
     ]);
     impl.bumpLastActive();
+    await impl.userUpdateAttempt(OWNER_ID).catch(() => {});
     await settle();
-    expect(await impl.syncOutputsTo(impl.users.get(OWNER_ID))).toBe(false);
+    await pushListing(impl, calls);
 
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(4);
     expect(restarts).toEqual([RESTART_REASON]);
     expect(logged(errors, "workspace.loop.limit.restart")).toHaveLength(1);
   }));

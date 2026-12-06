@@ -213,6 +213,11 @@ export default defineConfig({
   ],
   test: {
     include: ["__integration__/*.test.ts"],
+    // Vitest 5 enables the filesystem module cache by default. Once it holds a file's modules, the
+    // pool sends every warm module back in one WebSocket message, and workerd rejects a reply that
+    // size (1009, "Message is too large"), so the next file's worker exits. The cached task route
+    // already passes --no-fsModuleCache; this keeps the direct `test:integration` route the same.
+    fsModuleCache: false,
     // Asserts the pool actually started, rather than trusting a green run to mean workerd.
     setupFiles: ["@gadgets/scripts/assert-workerd"],
     // Whichever test runs first pays for workerd booting and instantiating the whole backend

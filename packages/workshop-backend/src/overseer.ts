@@ -13737,6 +13737,8 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
         let lateRole: CollaboratorRole | null | undefined;
         // Whether their chats' starting points were handed over: "build", and admitted.
         let seeded = false;
+        // The role the listing write was made for, once one was attempted (see the catch below).
+        let recorded: CollaboratorRole | null = null;
         try {
           const ownerProfile = await owner.whoami();
           // Access may have been revoked or changed (or the workspace deleted) during the await.
@@ -13784,7 +13786,7 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
           // listed yet, they ignored its deletion notice, so its head would come back.
           let seed = current.role !== "build" ? null :
               notificationBaselines?.filter(({chatId}) => this.impl.storage.chatMeta.get(chatId)) ?? null;
-          let recorded = current.role;
+          recorded = current.role;
           await clientUser.recordSharedWorkspaceOpen(gadgetId, this.impl.storage.title.get(), ownerProfile,
               recorded, seed, this.impl.storage.listingRev.get());
           seeded = seed !== null;
@@ -13796,6 +13798,21 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
           this.impl.logger.warn("failed to record shared gadget open", {
             event: "shared.gadget.open.record.failed", gadgetId, error: err,
           });
+          // Fork: the write's completion is ambiguous, so if authority changed while it ran, forget
+          // the listing it may have created (or correct its role), as the record path does.
+          if (recorded !== null) {
+            try {
+              let now = (await this.impl.getSharingManager()).getEffectiveAccess(profileId)?.role ?? null;
+              if (this.impl.isRevocationPaused() || this.impl.isWorkspaceSharingProhibited() || now !== recorded) {
+                if (now === null || this.impl.isWorkspaceSharingProhibited()) await clientUser.forgetSharedWorkspace(gadgetId);
+                else await clientUser.updateSharedWorkspaceRole(gadgetId, now);
+              }
+            } catch (error) {
+              this.impl.logger.warn("failed to reconcile shared gadget open", {
+                event: "shared.gadget.open.reconcile.failed", gadgetId, error,
+              });
+            }
+          }
           return;
         }
         // Catch up whatever happened while they were away, once listed (their User DO ignores a

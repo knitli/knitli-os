@@ -313,10 +313,6 @@
       "reason": "Regression test for the fork-owned native OpenAPI facade publisher above."
     },
     {
-      "path": "packages/workshop-backend/src/collaborator-bookkeeping.ts",
-      "reason": "Detached collaborator bookkeeping with per-boundary re-authorization; fork-owned helper."
-    },
-    {
       "path": "packages/workshop-backend/src/gatekeeper-initialization-recovery.ts",
       "reason": "Discards interrupted gatekeeper initializations after a DO restart; fork-owned recovery helper."
     },

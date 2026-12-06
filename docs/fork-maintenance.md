@@ -263,7 +263,12 @@ Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a7
   - `pnpm-lock.yaml` is upstream's lockfile regenerated from the merged manifests (`pnpm install --lockfile-only`).
   - Generated `worker-configuration.d.ts` files take upstream's header; fork bindings already in them are kept.
 - **Open (decisions needed; these keep the PR a draft):**
-  1. **`collaborator-bookkeeping.ts` (`runAuthorizedCollaboratorBookkeeping`) has no caller in `src/`.** Upstream's open callback rechecks access after the owner-profile await and requeues a late role change (`lateRole`), which covers a revocation landing during the record. It does not reconcile a listing after an *ambiguous* record failure once authority has changed, which the fork's helper did; upstream's catch returns without reconciling. Re-wiring the helper means editing upstream's callback; retiring it gives up that reconcile. `authorized-collaborator-bookkeeping.test.ts` fails until a maintainer picks one.
+  1. **Collaborator bookkeeping (smaller option taken, 2026-12-06).** The fork's `collaborator-bookkeeping.ts`
+     helper is retired. Its one guarantee, reconciling the listing after an ambiguous record failure once
+     authority has changed, is now a catch-block reconcile in upstream's open callback (`overseer.ts`,
+     marked `Fork:`), which keeps upstream's late-role, seeding and resync logic. The test
+     `authorized-collaborator-bookkeeping.test.ts` drives the real open path. A fuller merge that uses
+     the helper for the whole callback is not done; it needs a maintainer decision.
   2. **Integration: four files crash** (`open-gadget-rpc`, `openapi-publisher-auth`, `user-directory-rpc`, `voice-session-rpc`, "Worker exited unexpectedly during started state"). The same four crash on `origin/main` (`fe71d43`, built and run in a worktree), where `knitli-session-lease` also crashes; this branch passes it. The crash is pre-existing and not caused by this merge. The workerd logs show `idle session lease expired` and `Too many enabled resources for gatekeeper vendor`; the cause is not diagnosed.
 
 ### 2026-11-11 stage-2 sync: upstream's observer model, and what it retired in the fork

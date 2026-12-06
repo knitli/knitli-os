@@ -262,6 +262,7 @@ Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a7
   - `__tests__/loop-limit-restart.test.ts` is byte-identical to upstream again. Its fork cases live in `__tests__/knitli-loop-limit-restart.test.ts`, a fork-owned file listed in `fork-boundary.json`. Upstream's file passes 7/7 against the merged code, so the fork's `whoami` expectation was a fixture artifact and is gone.
   - `pnpm-lock.yaml` is upstream's lockfile regenerated from the merged manifests (`pnpm install --lockfile-only`).
   - Generated `worker-configuration.d.ts` files take upstream's header; fork bindings already in them are kept.
+- **Commit grouping (2026-12-06):** the sync commit mixes kernel, UI and gatekeeper changes. That was accepted for PR #95 because the branch already has pushed commits. For future syncs, put kernel changes (`workshop-backend`, `workshop-shared`) in their own commit group, ahead of the UI and gatekeeper commits, as `AGENTS.md` asks.
 - **Open (decisions needed; these keep the PR a draft):**
   1. **Collaborator bookkeeping (smaller option taken, 2026-12-06).** The fork's `collaborator-bookkeeping.ts`
      helper is retired. Its one guarantee, reconciling the listing after an ambiguous record failure once

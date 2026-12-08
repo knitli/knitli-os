@@ -94,3 +94,13 @@ allowBuilds:
 # Remove with a capnweb-validate release that preserves native transport (covered by fork tests).
 patchedDependencies:
   capnweb-validate@0.3.2: patches/capnweb-validate@0.3.2.patch
+
+permissions:
+  '@tanstack/react-router':
+    skills: [migrate-from-react-router, react-router, router-query]
+  '@tanstack/router-plugin':
+    skills: true
+
+skills:
+  dirs:
+    - .agent/skills

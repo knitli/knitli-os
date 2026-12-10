@@ -230,6 +230,71 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-10 sync (foundation `3e312312`, 24 commits from `2b51c198`): blocked, not merged
+
+Status: **blocked.** No sync is on `main`. The scheduled run merged the range on
+`sync/foundation-2026-12-10`, resolved most conflicts, and then stopped on the kernel:
+`overseer.ts` has 38 conflict hunks that need decisions, not transcription. The merge was aborted
+so that no half-resolved tree is committed. This entry is the record for the next run.
+
+- **Where things stand.** `origin/main` (`6d230bb0`) already contains upstream through `2b51c198`:
+  the 2026-12-03 sync was merged as PR #95 (to `6172879f`), and PR #98 synced `99b03462..2b51c198`.
+  The range still to merge is `origin/main..foundation/main`: 24 commits, `2b51c198..3e312312`.
+  The "46 commits" entry below is therefore history, not pending work, and its "draft" status is
+  stale.
+- **Reconcile set.** 84 files changed on both sides (`pnpm fork:sync --dry-run`). `git merge` left
+  30 files conflicted, 113 hunks; `overseer.ts` is 38 of them. The dry run also lists undeclared
+  fork adds outside Tier 1 (`mise.toml`, `docs/workspace-idle-lease.md`,
+  `packages/gatekeeper-kit/src/shared-approval-queue.ts` and its test, three
+  `workshop-backend/__tests__/*` files, three frontend tests). They need a boundary decision, not
+  a move.
+- **Kernel blocker (`packages/workshop-backend/src/overseer.ts`).** Upstream restructured the
+  approval and create path around `applyActionList()`, `CreationChoice` and `#recordApproval()`.
+  It split `addGatekeeper` into `addGatekeeperRecord()` plus `getGatekeeperFacet()` and
+  `GatekeeperClientImpl`. The fork's revocation fence in `applyPendingAction()`
+  (`assertNoRevocationPending()`), its `ActionApplyContextImpl`, and its per-action `GitCacheImpl`
+  stub all have to be re-threaded through the new branch-list apply path. Doing that from the
+  conflict text alone is a design change, so it stops here. A reviewer reads every kernel line, so
+  it needs a human pass.
+- **Drafted, not committed.** These resolutions were made and checked by reading only; no
+  typecheck or test ran on them:
+  - Taken from upstream: `git-cache.ts`'s `heldForGatekeeper` (per-action `visible` replaces the
+    fork's per-gatekeeper check, which is equivalent when `visible` is absent); `useComposerResources.ts`
+    (upstream #1364 fixes the same restart failure, see below); `ProtectedResourceList.tsx`, with the
+    fork's `alwaysOnSuffix()` and `AlwaysOnNote` re-applied as seams; `sharing.ts`.
+  - Kept fork, plus upstream additions: `agent.ts` imports (`AI_MODEL_CONNECTION_ID`, `isGitlinkRef`);
+    `worktree-session.ts` and `grep.ts` blindfold guards; `api.ts`, where `newChat` takes upstream's
+    `mode` and then the fork's `effort`, `prompt`, `hasSpeech`, and keeps `setChatEffort` /
+    `setChatPrompt` / `listPromptPresets` beside `setChatMode`.
+  - `workshop-shared/src/gatekeeper.ts`: `applyAction` becomes optional (upstream), keeping the fork's
+    `context` parameter.
+- **Decisions needed before the next attempt:**
+  1. **Connection removal.** Upstream #1219 added binding removal (`gadget.unbind`) to
+     `Connections.tsx`; the fork's knitli/knitli-site#607 `RemoveConnectionRow` removes the connection
+     itself, with its own ambient and restricted-data refusals in `fork/connection-removal.ts`. The
+     draft keeps the fork's row. Decide whether both stay (two "Delete" meanings) or one goes.
+  2. **Retire `connectionRestartRecovery.ts`?** Upstream #1364 (`54b9d33c`) fixes the same restart
+     failure in the composer and `ChatInterface`, which is the "prefer upstream" case. If yes: delete
+     the module, `connectionRestartRecovery.test.ts`, and its wiring in `GatekeeperModal.fork.test.tsx`
+     and `knitli-connection-restart-bind.test.ts`, and record the retirement.
+  3. **`newChat` argument order.** Upstream's `newChat(initialMessage, modelId, mode, options)` and the
+     fork's trailing `effort`, `prompt`, `hasSpeech` are merged into one signature. Every caller
+     (routes, tests, the integration harness) changes, and the kernel bar applies.
+  4. **`creationSpec` is required** (upstream #1366). The fork's readiness and legacy-connection checks
+     (`#inScopeGatekeepers`, `knitli-connection-removal`) assume it may be absent.
+  5. **Ambient test gatekeeper.** Upstream's integration fixture ambient singleton is
+     `BranchTestGatekeeper`; the fork's ambient tests use `TestGatekeeper`. The draft takes upstream;
+     the fork's ambient cases may need to move.
+  6. **Rename.** Upstream's `AdminViewTerms` became `AdminWorkspaceViewTerms`; the fork's
+     `admin-settings.ts` now uses the new name. Check any fork test that still uses the old one.
+  7. **Admin connection row.** Upstream's `resource-creation.test.ts` expects the deployment-admin row in
+     `resourceVendors`; the fork's opt-in fixture does not add it. The draft keeps the fork's version.
+- **Checks run this run.** `pnpm fork:sync --dry-run`, `pnpm fork:sync` (aborted), and
+  `pnpm install --frozen-lockfile` on Node 24 (`/opt/node24`; `mise` is not installed and its
+  installer is blocked). `pnpm fork:sync --verify`, lint, and tests were not run, since the tree
+  never built.
+- **Security.** Nothing found while reading the conflicts.
+
 ### 2026-12-03 sync (foundation `6172879f`, 46 commits from `2ca27fb0`): draft, blocked
 
 Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a77c93b2`, 14) into the earlier run's branch, `sync/foundation-2026-11-25`, so PR #95 carries the whole range. `pnpm fork:sync --verify` exits 0 (typecheck 105/105, merge audit clean, no survivors). `pnpm lint` passes on Node 24. The workshop-backend unit suite had 7 failing cases in 3 files before this run's fixes; one is still open (Open 1). Four integration files crash on `origin/main` as well (Open 2). Entries below not touched by this merge were not re-verified; the next run should.

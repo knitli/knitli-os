@@ -230,6 +230,63 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-11 sync (foundation `421efec6b`, 32 commits from `2b51c198`): blocked, not merged
+
+Status: **blocked.** No sync is on `main`. This run supersedes the 2026-12-10 range: the open sync
+PR (#99, `sync/foundation-2026-12-10`) was updated rather than replaced, and its range now runs to
+`421efec6b`. The merge was run, policy-resolved, and then aborted, so the branch carries no
+half-resolved tree. The 2026-12-10 decisions below still stand, and upstream has added to them.
+
+- **Scope.** `pnpm fork:sync --dry-run`: 32 upstream commits. 84+ files changed on both sides. `git merge --no-commit`
+  left **37 conflicted files, 123 conflict hunks**; `overseer.ts` is 38 of them. Tier-2 files the
+  policy left for hand resolution: 37 (the same list; `scripts/release/testdata/golden-manifest.json`
+  and `worker-configuration.d.ts` are generated and take upstream's header on resolution).
+- **What the new upstream commits change in the kernel:**
+  - **#1160 "Forking reality: branches of pending gatekeeper actions"** rewrites the approval and
+    apply path into per-chat branch lists (`#branchList`, `applyActionList`, `#approvalList`, the
+    `#drainAutoApprovalsAsClient` / `#drainAutoApprovalsAndResume` cascade). The fork's revocation
+    fence in `applyPendingAction()` (`assertNoRevocationPending()`), its `ActionApplyContextImpl`,
+    the per-action `GitCacheImpl` stub, and the approval-continuation divergence in the inventory
+    all have to be re-threaded through it.
+  - **#1365 / #1162 / #1221** wrap workspace and gadget opens in a `SharingOpen` tracker
+    (`open.track`, `open.stage`, `open.refuse`) and add the admin connection (`ADMIN_CONNECTION_ID`).
+    The fork's open guards, `openCollaboratorBookkeeping` and its outputs divergence
+    (`fork/collaborator-open.ts`) must be re-applied inside that tracker.
+  - **#1363 / #1366** rewrite the agent spawner's model resolution as a retry loop over the spawner
+    record, and make `creationSpec` required on every gatekeeper.
+  - **#1376 / #1223** add admin-agent and feedback-report settings to `admin-config.ts`,
+    `admin-settings.ts`, and their storage schemas, and `setFeedbackReportRetentionDays` to the
+    admin method list.
+- **Decisions needed before the next attempt** (carried from 2026-12-10, plus two new):
+  1. **Approval model (new, kernel).** Adopt upstream's branch-list apply path in `overseer.ts`, then
+     re-thread the revocation fence, the apply-time cache stub and the approval-continuation
+     divergence through it. A reviewer must read every line of that change, so it is a human pass.
+  2. **Open path (new, kernel).** Decide whether the fork's open guards and collaborator bookkeeping
+     run inside upstream's `SharingOpen.track()`, or whether `SharingOpen` wraps them. Either way the
+     `sharing/v1` `open` metric must still match upstream's rule (an open of an existing workspace by
+     someone other than the owner).
+  3. **Connection removal.** Upstream #1219 (`gadget.unbind`) and the fork's `RemoveConnectionRow`
+     (knitli/knitli-site#607) both say "Delete". Decide whether both stay under different labels.
+  4. **Retire `connectionRestartRecovery.ts`?** Upstream #1364 fixes the same restart failure.
+  5. **`newChat` signature.** Upstream's `newChat(initialMessage, modelId, mode, options)` and the
+     fork's trailing `effort`, `prompt`, `hasSpeech` are merged in `api.ts` as
+     `(initialMessage, modelId, mode, options?, effort?, prompt?, hasSpeech?)`. Every caller changes.
+     The `api.ts` hunks (6) and `gatekeeper.ts` (1) were resolved in the aborted draft and read
+     correctly, but were not typechecked.
+  6. **`creationSpec` required** (#1366). The fork's readiness and legacy-connection checks assume it
+     may be absent.
+- **Boundary changes (this PR).** Nine files the dry run listed as fork-added outside Tier 1 are now
+  declared as exact Tier-1 paths in `scripts/fork/fork-boundary.json`: the shared approval queue
+  module and test, three backend regression tests, three frontend tests, and
+  `docs/workspace-idle-lease.md`. Each is absent upstream. `mise.toml` and `.agent/skills/.gitignore`
+  are still undeclared; they are root config, so they need a decision, not a move.
+- **Checks run.** `pnpm fork:sync --dry-run` (scope above); `pnpm fork:sync` (policy report, merge
+  left in progress, then aborted); `pnpm install --frozen-lockfile` on Node 24 (`/opt/node24`; `mise`
+  is not installed on this runner). Not run: `pnpm fork:sync --verify`, lint, and the test suites,
+  since the merge was never complete. The `fork-boundary` tests and `pnpm fork:audit` were run against
+  the boundary change (see the PR).
+- **Security.** Nothing found while reading the conflicts.
+
 ### 2026-12-10 sync (foundation `3e312312`, 24 commits from `2b51c198`): blocked, not merged
 
 Status: **blocked.** No sync is on `main`. The scheduled run merged the range on

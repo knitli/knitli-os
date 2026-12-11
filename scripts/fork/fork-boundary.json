@@ -555,6 +555,42 @@
     {
       "path": "docs/alarm-audit.md",
       "reason": "Audit of every Durable Object alarm() handler and the rules for new ones; upstream has no such file."
+    },
+    {
+      "path": "packages/gatekeeper-kit/src/shared-approval-queue.ts",
+      "reason": "Fork-added approval queue module; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/gatekeeper-kit/__tests__/workerd/shared-approval-queue.test.ts",
+      "reason": "Test for the fork-added shared approval queue; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/drain-resume.test.ts",
+      "reason": "Fork-added regression test for the auto-approval drain resuming agent turns; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/gatekeeper-facet-reset.test.ts",
+      "reason": "Fork-added regression test for gatekeeper facet reset; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/resume-suspended-agent.test.ts",
+      "reason": "Fork-added regression test for resuming a suspended agent; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/features/chat/attachmentFormatting.test.ts",
+      "reason": "Fork-added test for chat attachment formatting; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/features/notifications/notificationMute.test.tsx",
+      "reason": "Fork-added test for notification muting; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/useResolveAction.test.tsx",
+      "reason": "Fork-added test for the resolve-action hook; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "docs/workspace-idle-lease.md",
+      "reason": "Fork-added design note for the workspace client-activity lease; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
     }
   ],
   "removedUpstreamPaths": {

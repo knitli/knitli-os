@@ -230,6 +230,54 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-12 sync (foundation `cf41a9fba`, 38 commits from `2b51c198`): blocked, not merged
+
+Status: **blocked.** No sync is on `main`. This run supersedes the 2026-12-11 range: the open sync PR
+(#99, branch `sync/foundation-2026-12-10`, name kept) was updated rather than replaced, and its range
+now runs to `cf41a9fba`. The 2026-12-11 decisions below still stand; upstream added six commits and
+two more decisions, listed here.
+
+- **Scope.** `pnpm fork:sync --dry-run`: 38 upstream commits, 98 files changed on both sides. A trial
+  `git merge --no-commit` of `foundation/main` into this branch left **39 conflicted files, 126
+  conflict hunks** (37 files and 123 hunks at `421efec6b`). The merge was aborted, so the branch carries
+  no half-resolved tree. Nothing was typechecked or tested.
+- **The six new commits, and where they land.**
+  - `cf41a9fba` (#1413, accept a comma-separated list of Access audiences): `workshop-backend/src/access.ts`
+    and `env.d.ts`. This is the fork's `access.ts` again, so the fork's additions must be re-applied on
+    upstream's version. Decision 7 below.
+  - `550b1b29d` (#1393, let a rule release a shared gadget's held write): `overseer.ts` (45 lines),
+    `workshop-shared/src/api.ts`, `docs/admin-access.md`. It is part of the approval path in decision 1.
+  - `4e49b92ea` (#1401, stop an agent spawner's bindings from blocking blueprint publishing):
+    `overseer.ts` (43 lines), `docs/blueprints.md`. Also part of decision 1.
+  - `36b9dfd3f` (#1246, call a provider through types generated from its OpenAPI description): adds
+    `gatekeeper-kit/bin/openapi-schema.ts` and `src/http.ts`. Decision 8 below.
+  - `db66c1ca8` (#1372, Calendar sharing for read-only collaborators) and `2b1165d0b` (#1386, pptx Latin
+    font): no fork overlap found in the commit stats; they merge without conflict.
+- **Decisions needed before the next attempt** (carried from 2026-12-11, unchanged except as noted):
+  1. **Approval model (kernel).** Now also covers #1393 and #1401, which change the same `overseer.ts`
+     apply path. A reviewer reads every line.
+  2. **Open path (kernel).** Unchanged.
+  3. **Connection removal (product).** Unchanged.
+  4. **Retire `connectionRestartRecovery.ts`?** Unchanged.
+  5. **`newChat` signature.** Unchanged.
+  6. **`creationSpec` required** (#1366). Unchanged.
+  7. **Access audiences (kernel, mechanical).** #1413 changes the Access audience check from one value to
+     a comma-separated list. Re-applying the fork's `access.ts` additions onto it is small, but the file
+     is an auth check, so it gets a security read, not a transcription.
+  8. **OpenAPI-generated provider calls (#1246).** Upstream now ships an OpenAPI-to-types generator and an
+     HTTP path in `gatekeeper-kit`. The divergence inventory has two OpenAPI entries (the OpenAPI host
+     protocol, retired 2026-09-12, and the optional native SDK publisher, 2026-09-22). Before the next
+     attempt, check whether upstream's generator makes the fork's publisher redundant. That is a
+     retirement, so it needs a decision, not a guess.
+- **Boundary and inventory changes (this entry only).** None. `mise.toml` and `.agent/skills/.gitignore`
+  are still undeclared, as the 2026-12-11 entry records.
+- **Checks run this run.** `pnpm fork:sync --dry-run` on Node 24 (the runner has no `mise`; Node 24.24.0
+  was installed from nodejs.org into the session scratch space). A trial merge with `--no-commit`, then
+  `--abort`. Not run: `--verify`, lint, the test suites, `fork:audit`, since the merge was never complete.
+- **Security.** The trial merge produced the file list only. No conflict text was read this run, so this
+  run makes no security claim about the resolutions. The access-audience change (decision 7) is the one
+  to read first when the merge is attempted.
+
 ### 2026-12-11 sync (foundation `421efec6b`, 32 commits from `2b51c198`): blocked, not merged
 
 Status: **blocked.** No sync is on `main`. This run supersedes the 2026-12-10 range: the open sync

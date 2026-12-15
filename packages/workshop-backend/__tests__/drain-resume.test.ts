@@ -108,6 +108,9 @@ describe("drain resume for non-agent waiters", () => {
         // The last awaited action's approval resumes the suspended turn, durably (upstream's
         // resume, not startAgent); the turn then runs and ends with no real model behind it.
         expect(resume).toHaveBeenCalledWith(CHAT_ID, auto.id);
+        // The manual gate still holds the turn, so the suspended execution must be kept for it: a
+        // wait that ignored these non-agent-caller actions would find none and discard it.
+        expect(impl.storage.activeAgents.get(CHAT_ID)).toBeDefined();
         expect(startAgent).not.toHaveBeenCalled();
       } finally {
         overseer[Symbol.dispose]?.();

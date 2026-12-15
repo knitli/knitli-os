@@ -271,6 +271,11 @@ commits past this tip (`bb3a6468`: #1417, #1460, #1456), left for the next sync.
   fork's mid-run snapshot in `consumeCapturedActions()` took it as a person's approval and caused an
   extra model request (upstream's `durable-decision-resume` property test caught it); the snapshot
   now skips `autoApproved` actions.
+  **Cross-caller waits (found by Codex's review of #99):** `#decisionWait()` counted only actions
+  whose caller was an agent, so the fan-out above found no wait for a user/OpenAPI-caller action and
+  discarded the suspended execution instead of resuming it. The one fork condition there now also
+  counts an action referenced by an agent-authored card; `__tests__/drain-resume.test.ts` asserts
+  the execution record survives.
 - **Open path (kernel, decision 2).** `open()` is upstream's `SharingOpen.track()` body with the
   fork's lines re-applied inside it: the idle lease (`assertLive()`, `addNotifier()`,
   `clientActivity()`), `wrapUserDo()` on the user stubs, the sharing-prohibited gate, the last
@@ -337,7 +342,8 @@ commits past this tip (`bb3a6468`: #1417, #1460, #1456), left for the next sync.
   so that await resolved to the wrapper and every gatekeeper looked to implement `applyActions()`:
   legacy gatekeepers were handed lists they could not take, and writes never applied (a dozen
   integration tests timed out waiting for them). The wrapper now carries a `then` that reads the
-  property from the stub, so an awaited read behaves as it does on a bare stub. Any new kernel code
+  property from the stub (and reports its rejection to the reset observer, as a call's is), so an
+  awaited read behaves as it does on a bare stub. Any new kernel code
   that awaits a facet property depends on this; `__tests__/workshop-apply-actions.test.ts` in
   `integration-tests` pins it (a unit test cannot, since it needs a real facet stub).
 - **Possibly dead, not removed:** `rejectIfConnectionRemoved()` and its helpers in

@@ -13421,7 +13421,9 @@ class OverseerImpl implements AgentHooks {
       }
       if (msg.type === "action") {
         let record = this.storage.actions.get(msg.actionId);
-        if (record?.type === "action" && record.caller.from === "agent" &&
+        // Fork: an agent-authored card may reference an action a user or OpenAPI call made, which
+        // the turn awaits all the same (see approvalWaiters()).
+        if (record?.type === "action" && (record.caller.from === "agent" || msg.author.type === "agent") &&
             record.description.awaitDecision) {
           actionIds.push(record.id);
           titles.push(record.description.title);

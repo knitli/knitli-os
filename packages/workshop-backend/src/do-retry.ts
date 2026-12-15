@@ -148,7 +148,11 @@ function observeStubRejections<T extends object>(
       return Object.assign(call, {
         // oxlint-disable-next-line unicorn/no-thenable -- Deliberately an RPC property read, as a bare stub's.
         then: (resolve?: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-            (value as unknown as PromiseLike<unknown>).then(resolve, reject),
+            (value as unknown as PromiseLike<unknown>).then(resolve, (e: unknown) => {
+              onRejection(prop, e);  // As a call's rejection is: a reset aborts the dead facet.
+              if (reject) return reject(e);
+              throw e;
+            }),
       });
     },
   });

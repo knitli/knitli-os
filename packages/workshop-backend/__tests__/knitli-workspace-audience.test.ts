@@ -33,6 +33,7 @@ const ALL = {
   [MESSAGING]: { accountId: 10 }, [OTHER]: { accountId: 20 }, [AMBIENT]: { accountId: 30 }, [EXECUTION]: { accountId: 40 },
 };
 const SEND = { tag: "messaging.send", label: "Send a message" };
+const CHAT_ID = 1;
 const SEND_ACTION = {
   title: "Send a message", description: "Sends one message.", descriptionIsComplete: true,
   implementsRevert: false, actionKind: SEND, autoApprovable: true,
@@ -62,10 +63,14 @@ async function withWorkspace<T>(
       id: { toString: () => USER.id },
       whoami: async () => USER,
       recordSharedWorkspaceOpen: async () => {},
+      getChatContext: async () => ({ profile: USER }),  // an automatic approval runs as the turn's user
     };
     impl.users = { idFromString: (id: string) => id, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
     impl.isShareableGadget = () => true;
+    // A chat for the actions a test submits from it: one with no chat is staged, and applies at once.
+    let started = new Date();
+    impl.storage.chatMeta.put({ id: CHAT_ID, title: "Chat", started, lastActive: started, mode: "review" });
     let facet: Facet = { applied: [] };
     impl.getGatekeeperFacet = () => ({
       startSession: async (q: any) => { facet.queue = q; return new RpcTarget(); },
@@ -410,11 +415,12 @@ function downgradeToUse(sharing: any, id: string): void {
 // A gatekeeper that moves data out re-checks the audience when the action is applied, which can be
 // long after it was queued. Carol is removed in between; the apply-time answer must drop her.
 describe("applyAction's context", () => {
-  async function submitThenRemoveCarol(impl: any, gatekeeperId: number): Promise<void> {
+  async function submitThenRemoveCarol(
+      impl: any, gatekeeperId: number, action: typeof SEND_ACTION = SEND_ACTION): Promise<void> {
     let sharing = await impl.getSharingManager();
     addCollaborator(impl, sharing, "bob", "build", ALL);
     addCollaborator(impl, sharing, "carol", "build", ALL);
-    await impl.submitAction(gatekeeperId, 0, SEND_ACTION, { from: "user" });
+    await impl.submitAction(gatekeeperId, 0, action, { from: "agent", chatId: CHAT_ID });
     sharing.removeCollaborator(OWNER_CALLER, "carol", []);
   }
 
@@ -434,10 +440,12 @@ describe("applyAction's context", () => {
 
   it("attests the apply-time audience on auto-approval", async () => {
     let applied = await withWorkspace(async (impl, overseer, facet) => {
-      await submitThenRemoveCarol(impl, AMBIENT);
+      // A rule applies a chat's action at once only when its running turn awaits the decision; the
+      // apply is deferred, so Carol is removed before it asks for the audience.
       await overseer.setAutoApprovedActionKind(AMBIENT, SEND);
-      // The drainer is single-flight: this joins the drain setAutoApprovedActionKind started.
-      await impl.drainAutoApprovals(AMBIENT);
+      impl.storage.activeAgents.put({ chatId: CHAT_ID, initiator: USER, initiatorUserId: USER.id });
+      await submitThenRemoveCarol(impl, AMBIENT, { ...SEND_ACTION, awaitDecision: true } as typeof SEND_ACTION);
+      await new Promise(resolve => setTimeout(resolve, 50));
       return facet.applied;
     });
     expect(applied).toEqual([expect.objectContaining({ owner: OWNER, collaborators: ["bob"] })]);
@@ -458,6 +466,7 @@ describe("a hook firing's queue", () => {
       env: { BLUEPRINTS: { get: async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG) } },
       impl: {
         assertGatekeeperUsable: () => {},
+        settleMoves: async () => {},
         sessionWatchers: new SessionWatchers(),
         storage: {
           boundHooks: { get: () => ({ ...hook, gatekeeperId: 1 }) },

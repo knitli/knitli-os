@@ -14,9 +14,9 @@
 // or a heading, and out to the web, in a new browser tab, from text Google Docs has saved.
 
 import {
-  addControl, dataUrl, flash, foldArrow, fontReader, ghostLines, leaveOutline, lift, lineIcon, linkOriginal, linkOut,
-  loadOnRefresh, make, miss, motion, outline, outlineList, page, partNavigator, press, reportSpot, segmented, setOutline,
-  setStops, showError, showPage, showStale, status, touch, ITSELF, WEB,
+  dataUrl, fitLabel, flash, foldArrow, fontReader, ghostLines, leaveOutline, lift, lineIcon, linkOut,
+  loadOnRefresh, make, miss, motion, outline, outlineList, page, partNavigator, picking, quote, reportSpot, markChanges,
+  setOutline, showError, showPage, showStale, status, takesIn, touch, ITSELF, LONGEST_LABEL, WEB,
 } from './ui/chrome.js';
 import { drawer, drawStyles, faceMeasures, showPicture } from './draw.js';
 import { blockOf, excerpt, merge, plain, said } from './merge.js';
@@ -26,6 +26,13 @@ import { pageStyles, paginate } from './pages.js';
 let gadget;
 // Tells the host where the reader is, once main() has one to tell.
 let saySpot = () => {};
+// What the reader picked: a paragraph, told by the heading it is under and by its text, since a
+// document names no paragraph, or a cell of a table, told as the session's table methods name one.
+let picker;
+// What is drawn of a pending change's own: the text it writes, the blocks and cells it adds, and
+// a paragraph or a cell it edits wherever that is not drawn as saved, which reads there as the
+// change leaves it though it only takes words away.
+const UNSAVED = 'ins, .added, :is(.para, td).changed';
 
 // How far under the head of the frame a page stepped to stops.
 const HEAD = 52;
@@ -40,13 +47,20 @@ styleSheet.textContent = `
   /* Paper is light whatever the frame is, so what is marked on it is marked in the light's colors. */
   #sheets { transform-origin: 0 0; --mark: #e6f4ea; --mark-ink: #137333; --gone: #fce8e6;
     --gone-ink: #a50e0e; --edit: #f3e8fd; --edit-ink: #8430ce; --chip: #f1f3f4; --shine: #e8eaed; }
-  /* On its pages a tint lies thinly over the ground the document sets its text on, a highlight, a
-     shading or a cell's fill, so text colored for a dark one is still read: on paper, the same tint. */
-  #sheets:not(.redline) { --mark: rgb(155 211 171 / .25); --gone: rgb(243 163 155 / .25); }
+  /* As it will be, nothing is marked: the page is the document the changes leave, with no tint, no
+     bar and no ring, and where it leaves something out (words, a paragraph, a table's row) there
+     is nothing to see. */
+  #sheets:not(.redline) { --mark: transparent; --gone: transparent; --edit: transparent; }
+  #sheets:not(.redline) :is(.added, .removed, .changed)::before { content: none; }
+  #sheets:not(.redline) :is(td.changed, .obj.added, .obj.removed) { box-shadow: none; }
+  #sheets:not(.redline) .rule.added { border-top-color: #888; }
+  .tick, .omit, .seam { display: none; }
+  /* Marked, a break that a change brings or takes away is said where its page or column ends,
+     taking no room there: the pages are set as they are without it. */
+  .pagebreak.paged { height: 0; margin: 0; overflow: visible; align-items: flex-start; transform: translateY(4pt); }
+  #sheets:not(.redline) .pagebreak.paged { display: none; }
   .sheet.ghosted { box-sizing: border-box; padding: 72pt; }
 
-  @media (max-width: 560px) { #nav > span { display: none; } #nav { padding-left: 3px; }
-    #bar .views button { padding: 3px 8px; } }
   /* A page the page navigator steps to stops clear of the controls at the head of the frame. */
   .sheet { scroll-margin-top: ${HEAD}px; }
 
@@ -56,9 +70,22 @@ styleSheet.textContent = `
   [data-does="added"] { --glow: var(--mark-ink); }
   [data-does="removed"] { --glow: var(--gone-ink); }
   [data-does="changed"] { --glow: var(--edit-ink); }
-  /* A mark has no box to ring: it glows itself. */
-  .omit { outline: none !important; }
+  /* What the reader picked: a dashed frame round a paragraph's text, clear of the space above
+     and below it, faintly tinted, with the pale edge and the band a change's ring has in Slides.
+     It lies over the paragraph, which keeps its own look. A cell is framed inside its borders.
+     On paper, which is light in either theme. */
+  .para.chosen::after { content: ''; position: absolute; z-index: 1; pointer-events: none;
+    inset: calc(var(--above, 0px) - 5px) -5px calc(var(--below, 0px) - 5px);
+    border: 1.5px dashed; border-radius: 6px; color: #1a73e8;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .75), 0 0 0 4px color-mix(in srgb, currentColor 16%, transparent);
+    animation: choose .2s ease-out; }
+  td.chosen { outline: 1.5px dashed #1a73e8; outline-offset: -3px; }
+  /* Where each change is marked in place, text selected reads as a pick does: without the words
+     a change takes away. */
+  .redline del { user-select: none; }
   .grid:is(.added, .removed, .changed) { position: relative; }
+  .grid td { position: relative; }
   :is(.added, .removed, .changed):not(td, span, a)::before { content: ''; position: absolute; width: 2.5pt;
     left: calc(-1 * var(--in, 0pt) - 13pt); top: calc(var(--above, 0pt) + 1pt);
     bottom: calc(var(--below, 0pt) + 1pt); border-radius: 2pt; background: var(--glow);
@@ -92,42 +119,20 @@ styleSheet.textContent = `
   .obj.added { box-shadow: 0 0 0 2pt var(--mark-ink); }
   .obj.removed { box-shadow: 0 0 0 2pt var(--gone-ink); }
   .redline .obj.removed { opacity: .45; }
-  /* The change the navigator is on. */
-  .here::before { color: var(--glow); box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
-
-  /* Where the copy shown leaves something out: words, as a caret under the line, and whole
-     paragraphs, as a wedge in the margin. Neither takes any room, so the page is set as it will be. */
-  .tick { position: relative; cursor: pointer; }
-  .tick::before { content: ''; position: absolute; left: -3.5pt; top: -1pt; border: 3.5pt solid transparent;
-    border-top: 0; border-bottom: 4.5pt solid var(--gone-ink); }
-  .omit { position: relative; height: 0; cursor: pointer; }
-  .omit::before { content: ''; position: absolute; left: -13pt; top: -4pt; border: 4pt solid transparent;
-    border-right: 0; border-left: 5pt solid var(--gone-ink); }
-  .tick.came::before { border-bottom-color: var(--mark-ink); }
-  /* A row or a column a table's copy leaves out is a seam on the border where it stood. */
-  .grid td { position: relative; }
-  .seam { position: absolute; z-index: 1; inset: -1.25pt 0 auto; height: 2.5pt; background: var(--gone-ink); }
-  .seam.below { inset: auto 0 -1.25pt; }
-  .seam:is(.before, .after) { inset: 0 auto 0 -1.25pt; width: 2.5pt; height: auto; }
-  .seam.after { inset: 0 -1.25pt 0 auto; }
-  .seam.came { background: var(--mark-ink); }
-  .seam::before { content: none; }
-  .omit.came::before { border-left-color: var(--mark-ink); }
-  .omit.here::before, .omit.fresh::before { filter: drop-shadow(0 0 3px currentColor); }
 
   #outline .tab + #rail { margin: 4px 0 8px 14px; }
   /* One rail down the headings, and a thumb on it that slides to the one being read. */
   #rail { position: relative; border-left: 1px solid var(--line); }
   #thumb { position: absolute; top: 0; left: -2px; width: 3px; border-radius: 3px;
-    background: var(--link); transition: transform .2s ease-out, height .2s ease-out; }
+    background: var(--ink); transition: transform .2s ease-out, height .2s ease-out; }
   /* Clear of the list's edges when the outline scrolls to the heading being read. */
   #rail .row { display: flex; align-items: center; scroll-margin: 8px 0; }
   .entry { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px 5px 4px;
     border: 0; border-radius: 6px; background: none; color: var(--dim); line-height: 1.4;
     text-align: left; transition: background .12s, color .12s; }
-  .entry.top { color: var(--ink); font-weight: 700; }
-  .entry:hover { background: var(--chip); color: var(--ink); }
-  .entry[aria-current="true"] { background: color-mix(in srgb, var(--link) 12%, transparent); color: var(--link); }
+  .entry.top { color: var(--ink); font-weight: 600; }
+  .entry:hover { background: var(--press); color: var(--ink); }
+  .entry[aria-current="true"] { background: var(--press); color: var(--ink); }
   .entry:focus-visible { outline-offset: -2px; }
   .entry > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
@@ -151,20 +156,16 @@ let tabId = null;
 let chosen;
 let loaded = false;
 let generation = 0;
-// The way out to the document, asked until it answers, as no read of a tab gives its ID. A
-// document still to be created has none, and its frame is started anew on the one that is.
-let linked;
-function link() {
-  linked ??= Promise.resolve(gadget.getMetadata())
-    .then(({ id }) => linkOriginal('document', id), () => { linked = undefined; });
-}
 // What the last drawing showed as changed, so the next one can tell what is new.
 let shown = new Set();
 // The tab shown: its drawing, the rows its pending changes make of its blocks, and the lists
 // they make or change.
 let tab;
 
-/** Which copy is shown: the tab `after` its pending changes, `before` them, or both `inline`. */
+/**
+ * Which copy is shown: the tab `after` its pending changes, as it will be with nothing marked, or
+ * with each change marked `inline`, as Google Docs shows a suggestion.
+ */
 let view = 'after';
 
 // The reader that brings the document's fonts into this frame.
@@ -178,6 +179,8 @@ async function readDrawing(id, version) {
   const held = drawings.get(id);
   if (held?.version && held.version === version) return held;
   const drawing = plain(await gadget.readDrawing(id));
+  // Google names no saving to an account that may not edit: one that reads as the one held is it.
+  if (held && !drawing.version && JSON.stringify(drawing) === JSON.stringify(held)) return held;
   drawings.set(id, drawing);
   return drawing;
 }
@@ -203,42 +206,47 @@ async function read(id) {
   if (apart() && pending.edits.length) throw new Error('The document is being edited');
   // Edits made again may no longer fit: the changes listed before them do not say so.
   const { changes } = await (again ? gadget.getPendingChanges(id) : listed);
-  return { drawing, pending, changes };
+  // Still of two savings, the copy the agent reads may count its tables from other blocks.
+  return { drawing, pending, apart: apart(), changes };
 }
 
 /**
  * The tab as the view shows it: the items pages.js sets on sheets, each element marked with the
- * row it draws and, where the row is a change, with the place the navigator counts it in.
+ * row it draws and, where the row is a change, with what the change does.
  */
 function compose() {
   const { drawing, rows, lists } = tab;
   const { margins } = drawing.sections[0];
-  const hidden = view === 'after' ? 'removed' : view === 'before' ? 'added' : undefined;
-  // As saved, each list is as the drawing has it.
-  const draw = drawer(drawing, drawing.page.width - margins.left - margins.right, view === 'before' ? {} : lists);
+  const hidden = view === 'after' ? 'removed' : undefined;
+  const draw = drawer(drawing, drawing.page.width - margins.left - margins.right, lists);
   const items = [];
   const keys = new Set();
-  let stop = -1;
-  let marked = false;
   let fresh = false;
+  // How many tables the tab holds so far as the pending changes leave it, which is how the
+  // session's table methods number one, from 0: whichever copy is drawn, and however its tables
+  // were paired with the saved ones.
+  let tables = 0;
 
   for (const [index, row] of rows.entries()) {
     const { mark } = row;
     const block = blockOf(row, hidden);
+    const table = mark !== 'removed' && (row.pending ?? row.saved).type === 'table' ? tables++ : undefined;
     // A section break has no box: one that goes is left where the tab is read as it will be.
     if ((row.pending ?? row.saved).type === 'section') {
       if (block) items.push({ section: block.section });
       continue;
     }
-    if (mark && !marked) stop++;
-    marked = !!mark;
     const text = said(row.pending ?? row.saved);
     const key = mark && `${mark}\u0000${text}`;
     if (key) keys.add(key);
     const place = element => {
       element.dataset.row = index;
+      // Told only where the cells drawn are certainly that table's as the session reads it: where
+      // the tab is drawn as the changes leave it, and where no change touches the table. A table
+      // drawn with what it was may be drawn with what another was, and none is counted from a
+      // drawing the changes were not read against.
+      if (table !== undefined && !tab.apart && (view === 'after' || !mark)) element.dataset.table = table;
       if (!mark) return;
-      element.dataset.stop = stop;
       element.dataset.does = row.does;
       if (!loaded || shown.has(key)) return;
       element.classList.add('fresh');
@@ -259,8 +267,13 @@ function compose() {
       }
       continue;
     }
-    for (const element of draw.blocks(block)) {
+    const elements = draw.blocks(block);
+    for (const [part, element] of elements.entries()) {
       place(element);
+      // Which of the elements its row is drawn as: a table of contents is a paragraph for each
+      // entry. A changed row drawn as several, or as a table, may be drawn in another copy with
+      // other entries or cells at the same places, so what it is drawn as is this copy's alone.
+      element.dataset.part = mark && (elements.length > 1 || element.matches('.grid')) ? `${view} ${part}` : part;
       items.push({ element });
     }
   }
@@ -337,61 +350,50 @@ function keepPlace(place) {
  * something new; `place` is where the reading was, when that was taken before now.
  */
 function render(arriving, place = readingPlace()) {
+  // What is picked is that thing for as long as the merge it was picked in is drawn.
+  const [held] = tab === drawn ? picker.parts() : [];
+  const picked = held && nameOf(held);
+  // The scrolls this makes move no reader on.
+  picker.keep();
   const { items, keys, fresh, draw } = compose();
   // A tab with nothing pending has one copy.
-  views.hidden = !tab.changed;
-  press(views, view);
+  marks.offer(tab.changed);
   // The sheets are measured as they are filled, so they are filled at their own size.
   sheets.style.transform = '';
   sheets.className = view === 'inline' ? 'redline' : '';
-  const endless = view === 'inline' || !!tab.drawing.pageless;
+  sheets.dataset.view = view;
+  const endless = !!tab.drawing.pageless;
   paginate(sheets, tab.drawing, items, blocks => draw.apart(() => blocks.flatMap(block => draw.blocks(block))), endless);
   sheetWidth = Math.max(...[...sheets.children].map(sheet => sheet.offsetWidth));
   page.style.width = `${sheetWidth}px`;
   fit();
 
-  // Each stretch of changed blocks is one place for the navigator, however many pages it is on.
-  const stops = new Map();
-  for (const element of sheets.querySelectorAll('[data-stop]')) {
-    if (!stops.has(element.dataset.stop)) stops.set(element.dataset.stop, []);
-    stops.get(element.dataset.stop).push(element);
-  }
-  setStops([...stops.values()]);
   renderOutline();
   describeLinks();
   showPictures();
   keepPlace(place);
+  // It is picked again where this draws it, or let go, in a copy that leaves it out as in
+  // another merge, and the host told.
+  picker.set(picked && [...sheets.querySelectorAll(picked)]);
+  drawn = tab;
   if (arriving) {
     shown = keys;
-    // A new change is what to look at; on opening, so is the first one there is.
-    const first = fresh ? sheets.querySelector('.fresh') : loaded ? undefined : stops.values().next().value?.[0];
+    // A new change is what to look at; on opening, so is the first one there is. It is where
+    // the reader then is, whatever heading they were led to before.
+    const first = fresh ? sheets.querySelector('.fresh') : loaded ? undefined : sheets.querySelector('[data-does]');
     first?.scrollIntoView({ block: 'center', behavior: motion() });
+    if (first) led = undefined;
   }
 }
 
-const views = segmented('Which copy of the document to show', [
-  ['after', 'With changes', 'The document as it will be, on its pages'],
-  ['inline', 'Inline', 'Every change marked where it is made'],
-  ['before', 'As saved', 'The document as Google has it, on its pages'],
-], name => showView(name));
-views.hidden = true;
+// The switch for whether the changes are marked, once main() has taken it.
+let marks;
 
 function showView(name) {
   if (view === name || !tab) return;
   view = name;
   render();
 }
-
-// What a view leaves out is read where every change is marked in place.
-sheets.addEventListener('click', event => {
-  const mark = event.target.closest?.('.omit, .tick');
-  if (!mark) return;
-  const row = mark.closest('[data-row]').dataset.row;
-  showView('inline');
-  const target = [...sheets.querySelectorAll('[data-row]')].find(found => found.dataset.row === row);
-  target?.scrollIntoView({ block: 'center', behavior: motion() });
-  if (target) flash(target);
-});
 
 // ---------------------------------------------------------------------------------------------
 // Images: each is a box of its size, filled once its bytes are read
@@ -453,12 +455,71 @@ const folded = new Set();
 const fold = (key, label) => foldArrow(key, label, folded, renderOutline);
 let reading = -1;
 
-// What a heading says, without what is drawn beside its text or is being removed from it.
-function headingText(heading) {
-  const copy = heading.cloneNode(true);
-  for (const gone of copy.querySelectorAll(view === 'inline' ? 'del, .marker, .tick, .obj' : '.marker, .tick, .obj')) gone.remove();
-  return copy.textContent.replaceAll('⁠', '').trim();
+// The marks getContent() uses around text a suggestion would insert, delete or both
+// (markdownMarks() in markdown-converter.ts).
+const SUGGESTION_MARKS = { insertion: ['{++', '++}'], deletion: ['{--', '--}'], both: ['{++{--', '--}++}'] };
+
+// What a heading, or anything picked, says, without what is drawn beside its text or is being
+// removed from it: all of it, given the parts its pages cut it in, with a line it breaks ended,
+// or only what `range`, text selected, takes of it, every space and break of which it keeps.
+// With `marked`, what a suggestion would insert or delete is set between the marks getContent()
+// uses, so that it does not run together with the saved text beside it: one pair for each stretch
+// of it, however its lines, its pages and its looks cut it. A footnote's mark is then its number
+// in brackets, as getContent() writes one, and not a digit run into the words before it.
+function textOf(parts, marked, range) {
+  const beside = sheets.dataset.view === 'inline' ? 'del, .marker, .tick, .obj' : '.marker, .tick, .obj';
+  const told = node => node.nodeType === Node.TEXT_NODE || node.matches('br') ? NodeFilter.FILTER_ACCEPT
+    : node.matches(beside) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+  // What the text last written is of a suggestion, whose marks are closed once other text follows.
+  let open;
+  let said = '';
+  for (const part of parts) {
+    const nodes = document.createTreeWalker(part, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, told);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      if (range && !range.intersectsNode(node)) continue;
+      const words = node.nodeType !== Node.TEXT_NODE ? '\n' : node.data.slice(
+        node === range?.startContainer ? range.startOffset : 0,
+        node === range?.endContainer ? range.endOffset : undefined,
+      ).replaceAll('\u2060', '');
+      if (!words) continue;
+      const kind = marked ? node.parentElement.closest('[data-suggested]')?.dataset.suggested : undefined;
+      if (kind !== open) said += `${SUGGESTION_MARKS[open]?.[1] ?? ''}${SUGGESTION_MARKS[kind]?.[0] ?? ''}`;
+      open = kind;
+      said += marked && node.parentElement.matches('[data-footnote]') ? `[${node.data}]` : words;
+    }
+  }
+  const text = `${said}${SUGGESTION_MARKS[open]?.[1] ?? ''}`;
+  return range ? text : text.trim();
 }
+
+// The text `selection` holds, as a pick says it: each paragraph it takes in on a line of its own,
+// however its pages cut it, and of a suggestion only what it takes in, marked. In "Inline" a
+// paragraph a change removes is left out of one that takes words from any other, as the words that
+// go are: the two are never run together. Selected alone it is told plainly, as a pick of it is,
+// as it is by a triple click, which ends at the start of the next paragraph.
+function selectedText(selection) {
+  const range = selection.getRangeAt(0);
+  const lines = [];
+  let last;
+  for (const para of sheets.querySelectorAll('.para')) {
+    if (!range.intersectsNode(para)) continue;
+    // A paragraph of the body is one wherever its pages cut it; one in a cell is its own.
+    const name = para.dataset.row === undefined ? para : nameOf(para);
+    if (name === last) lines.at(-1).push(para);
+    else lines.push([para]);
+    last = name;
+  }
+  const texts = lines.map(parts => textOf(parts, true, range));
+  const removed = lines.map(([para]) => sheets.dataset.view === 'inline' && !!para.closest('.removed'));
+  const mixed = texts.some((text, at) => text && !removed[at]);
+  return texts.filter((_, at) => !mixed || !removed[at]).join('\n');
+}
+
+const headingText = (...parts) => textOf(parts, false);
+
+// A heading's words on one line, as the outline and a link to it name it.
+const headingLine = heading => headingText(heading).replaceAll('\n', ' ');
 
 function renderOutline() {
   // The outline is made anew: what stands for the control that has the keyboard keeps it.
@@ -474,7 +535,7 @@ function renderOutline() {
   for (const block of sheets.querySelectorAll('.col > *')) {
     const at = headings.indexOf(block);
     if (at >= 0) section = at;
-    if ('stop' in block.dataset) touched[section]?.push(block.dataset.does);
+    if ('does' in block.dataset) touched[section]?.push(block.dataset.does);
   }
   // The heading whose headings are folded away, while the ones under it are passed.
   let folder;
@@ -482,7 +543,7 @@ function renderOutline() {
   entries = headings.map((heading, index) => {
     const level = levels[index];
     const entry = make('button', level ? 'entry' : 'entry top');
-    entry.appendChild(make('span', '', headingText(heading)));
+    entry.appendChild(make('span', '', headingLine(heading)));
     const name = entry.textContent;
     const mark = kinds => {
       const says = touch(entry, kinds);
@@ -492,7 +553,7 @@ function renderOutline() {
     // A heading that has just arrived arrives here as it does on the page.
     if (heading.matches('.fresh')) entry.classList.add('fresh');
     entry.addEventListener('click', () => {
-      heading.scrollIntoView({ block: 'start', behavior: motion() });
+      lead(heading);
       leaveOutline();
     });
     const title = `${tabId}\u0000${level}\u0000${name}`;
@@ -528,7 +589,13 @@ function renderOutline() {
     name.setAttribute('aria-pressed', String(on));
     name.dataset.key = listed.id;
     name.addEventListener('click', () => {
-      if (on) return void document.scrollingElement.scrollTo({ top: 0, behavior: motion() });
+      // The tab being read is its top, chosen over what was picked or selected in it, and over
+      // where it would open while it is still being read.
+      if (on) {
+        if (loaded) showSpot({ top: true });
+        else wanted = { top: true };
+        return void saySpot();
+      }
       selectTab(listed.id);
       void load();
       renderOutline();
@@ -606,7 +673,7 @@ function destination(link) {
   const heading = kind && decoded(id);
   if (elsewhere) return { tab: elsewhere.id, heading, hint: `Go to “${elsewhere.title}”` };
   const target = headingAt(heading);
-  if (target) return { heading, hint: `Go to “${headingText(target)}”` };
+  if (target) return { heading, hint: `Go to “${headingLine(target)}”` };
   return { hint: heading ? 'A heading the preview cannot find' : '' };
 }
 
@@ -635,78 +702,212 @@ async function followLink(event) {
     selectTab(to);
     // Kept as goTo() keeps one, and gone to by the read that answers: a refresh may start one
     // that overtakes this, and the reader may have moved on by the time this one ends.
-    if (heading) wanted = encodeURIComponent(heading);
+    if (heading) wanted = { id: encodeURIComponent(heading) };
     return load();
   }
   const target = heading && headingAt(heading);
   if (!target) return;
-  target.scrollIntoView({ block: 'start', behavior: motion() });
+  lead(target);
   flash(target);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Where the reader is
 
-// What Google has saved a heading as saying, by its ID, a chip in it by its words too: nothing
-// for one only a change makes.
+// What Google has saved a heading as saying, by its ID, a chip in it by its words too and a
+// footnote's mark as getContent() writes it: nothing for one only a change makes. What a
+// suggestion would insert is not saved, and what it would delete still is.
 function savedHeading(id) {
   const block = tab.drawing.blocks.find(found => found.headingId === id);
-  return block?.runs.map(run => run.text ?? run.chip ?? '').join('').replace(/\s+/g, ' ').trim();
+  return block?.runs.filter(run => run.suggested !== 'insertion' && run.suggested !== 'both')
+    .map(run => run.text ?? run.chip ?? (run.footnote === undefined ? '' : `[${run.mark || 'Footnote'}]`))
+    .join('').replace(/\s+/g, ' ').trim();
 }
 
-// The tab shown, in a document of several, and the heading the view has passed: an address of the
-// form the document's own links to its tabs and headings have. It says only what Google has
-// saved, since a host shows it and tells an agent of it: a heading goes by its saved words
-// whatever a change makes of them, and a tab or a heading only a change makes is no spot yet.
-function here() {
-  // A tab still being read has no place yet, which is not the reader gone from where they were.
-  if (!loaded) return false;
+// Where `cell` is, as the session's table methods name one: its table among the tab's, as
+// compose() counts them, and its row and column there, as draw.js does. Nowhere, for a cell of
+// a table compose() gives no number.
+function placeOf(cell) {
+  const { table } = cell.closest('[data-row]').dataset;
+  if (table === undefined) return undefined;
+  const [row, column] = cell.dataset.cell.split(' ').map(Number);
+  return { table: Number(table), row, column };
+}
+
+// Every piece of the cell at `row` and `column` of the tab's table `table`, counted so.
+const cellAt = (table, row, column) => [...sheets.querySelectorAll(`.grid[data-table="${table}"] > tbody > tr > td[data-cell="${row} ${column}"]`)];
+// The cell a spot's `place` names in the tab drawn, as cellAt() has it: none in a tab still to be
+// added, where nothing is picked.
+const cellOf = place => place[0] === undefined || tabId.startsWith('pending-tab-') ? [] : cellAt(...place.map(Number));
+
+// What `node` is, a paragraph or a cell, in any drawing of the merge it is drawn from: a selector
+// of every piece of it, which are the parts its pages cut it in, and a cell of a row its table
+// repeats on each page. By the merge's row, the element of that row (compose()) and a cell's
+// place in its table (draw.js), and never by what it says, which says nothing of which it is.
+function nameOf(node) {
+  const { row, part } = node.closest('[data-row]').dataset;
+  return `[data-row="${row}"][data-part="${part}"]${node.matches('td') ? ` > tbody > tr > td[data-cell="${node.dataset.cell}"]` : ''}`;
+}
+
+// What a click on `target` picks: a paragraph of the body with something in it, its text or a
+// picture, or a cell of a table there, in every piece of it. One of a table inside another's cell
+// is told as the cell that holds it.
+function pickable(target) {
+  // Nothing before a tab is drawn, nor of one still to be added, which is no spot a host is told
+  // of, nor a link that leads on from where it is, nor a mark of what a change removes, which
+  // opens Inline at it.
+  if (!drawn || tabId.startsWith('pending-tab-') || target.closest('.link.go:not([href]), .tick, .omit')) return undefined;
+  const block = target.closest('[data-row]');
+  const node = block?.matches('.grid') ? [...block.querySelectorAll(':scope > tbody > tr > td')].find(cell => cell.contains(target))
+    : block?.matches('.para') ? block : undefined;
+  const pieces = node ? [...sheets.querySelectorAll(nameOf(node))] : [];
+  return pieces.some(piece => piece.matches('td') || headingText(piece) || piece.querySelector('.obj')) ? pieces : undefined;
+}
+
+// The tab last drawn, which says of the next drawing whether it is of the same merge.
+let drawn;
+// The heading a link, the outline or its host led the reader to, or the one over a change they
+// stepped to, until they next scroll: '' where that is above every heading. It is where they
+// are, though a tab too short to bring it to the top rests where the view tells of another.
+let led;
+// The heading `node` is under or is, as `led` has it.
+const over = node => headings.findLast(heading => heading.dataset.heading &&
+  !(node.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING))?.dataset.heading ?? '';
+
+// Takes the reader to `heading` of the tab drawn, which they chose over what they had picked or
+// selected: under it, or under the heading it is under where it has no ID, as one a change adds.
+function lead(heading) {
+  getSelection().removeAllRanges();
+  led = over(heading);
+  picker.set();
+  picker.keep();
+  heading.scrollIntoView({ block: 'start', behavior: motion() });
+  saySpot();
+}
+
+// The tab shown and the last heading at or before what is picked, or else where the text selected
+// starts, or with neither the one the view has passed: an address of the form the document's own
+// links to its tabs and headings have, and after it the cell picked, where the session's table
+// methods would certainly act on that cell (compose()). A cell of a table drawn with what a change
+// makes of it or takes from it is told by its heading and its text alone. The tab and the heading
+// are told as Google has them saved, since a host shows them and tells an agent of them: a heading
+// goes by its saved words whatever a change makes of them, and a tab or a heading only a change
+// makes is no spot yet.
+function here(range) {
+  // A tab still being read has no place yet, nor does the tab left: the reader is in neither. A
+  // frame that has said nothing yet goes on saying nothing.
+  if (!loaded) return undefined;
   const listed = tabs.find(found => found.id === tabId);
   if (!listed || listed.id.startsWith('pending-tab-')) return undefined;
   // At the foot of the tab every heading has been read, as markPage() has its last page: one
   // near the end scrolls no higher.
   const { scrollTop, clientHeight, scrollHeight } = document.scrollingElement;
   const ended = scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - 1;
+  const parts = picker.parts();
+  const [picked] = parts;
   const named = headings.filter(found => found.dataset.heading);
-  // The last heading passed that Google has, and its words there.
-  let at = ended ? named.length - 1 : reached(named);
+  // Where what is picked starts, or else the text selected.
+  const start = (picked || range) && document.createRange();
+  start?.setStart(picked ?? range.startContainer, picked ? 0 : range.startOffset);
+  // The last heading at or before that, or with neither the one led to or else the last passed,
+  // that Google has, and its words.
+  const sent = named.findIndex(found => found.dataset.heading === led);
+  let at = start ? named.findLastIndex(found => start.comparePoint(found, 0) <= 0)
+    : sent >= 0 || led === '' ? sent : ended ? named.length - 1 : reached(named);
   let words;
   while (at >= 0 && !(words = savedHeading(named[at].dataset.heading))) at--;
-  if (tabs.length < 2 && !words) return undefined;
+  const heading = named[at];
+  const place = picked?.matches('td') ? placeOf(picked) : undefined;
+  // A row its table repeats on each page says its words once.
+  const context = picked && textOf(parts.filter((part, nth) => !nth || !part.closest('tr[data-header]')), true);
+  // Told as it reads with the pending changes, wherever they wrote any of it or took any away.
+  const pending = parts.some(part => takesIn(part, UNSAVED));
+  // A label says nothing a pending change wrote, nor words a suggestion runs together with the
+  // saved ones, and counts as a person does.
+  const what = !picked || picked === heading ? undefined
+    : place ? `Table ${place.table + 1} › row ${place.row + 1}, column ${place.column + 1}`
+    : picked.matches('td') ? picked.closest('.removed') ? 'Cell being deleted' : 'Cell of a table being changed'
+    : pending ? 'Pending change' : parts.some(part => part.querySelector('[data-suggested]')) ? 'Text with suggestions'
+    : context ? quote(context) : 'Image';
+  const within = [
+    heading && `heading=${encodeURIComponent(heading.dataset.heading)}`,
+    place && `table=${place.table}&row=${place.row}&column=${place.column}`,
+  ].filter(Boolean);
   return {
-    anchor: `?tab=${encodeURIComponent(tabId)}${words ? `#heading=${encodeURIComponent(named[at].dataset.heading)}` : ''}`,
-    label: [tabs.length > 1 && listed.title, words].filter(Boolean).join(' › '),
+    anchor: `?tab=${encodeURIComponent(tabId)}${within.length ? `#${within.join('&')}` : ''}`,
+    // None at the top of a document of one tab: nowhere more particular than the document. What
+    // is picked is said whole, after as much of where it is as leaves it room, and with nothing
+    // picked the heading is, after as much of the tab's title as leaves it room.
+    label: [placeLabel(tabs.length > 1 && listed.title, words, what ? 75 : LONGEST_LABEL), what].filter(Boolean).join(' › ') || undefined,
+    context,
+    pending,
   };
 }
 
+// The tab's title and the heading's words, as a label says where they are, in no more than `most`
+// characters: the heading as whole as fits, which tells it from the others, and before it as much
+// of the title as is left room for.
+function placeLabel(title, words, most) {
+  const heading = words && fitLabel(words, most);
+  const room = heading ? most - heading.length - ' › '.length : most;
+  return [title && room > 1 && fitLabel(title, room), heading].filter(Boolean).join(' › ');
+}
+
+// A spot here() gives: a tab, a heading in it, and a cell of one of its tables.
+const SPOT = /^\?tab=([^#]*)(?:#(?:heading=([^&]*))?(?:&?table=(\d+)&row=(\d+)&column=(\d+))?)?$/;
+
 // Shows the spot `anchor` names (GadgetHost.onNavigate()). It is one here() gave, but may come
-// from anywhere, so it only chooses what to show. False for a tab or a heading no longer there:
-// the reader stays on the tab they are on, or starts on the one load() opens on.
+// from anywhere, so it only chooses what to show. False for a tab no longer there, or for a
+// heading no longer there unless a cell named with it still is: the reader stays on the tab they
+// are on, or starts on the one load() opens on. A cell that is there is picked again, under
+// whatever heading it now is, and one that is not leaves them at its heading.
 async function goTo(anchor) {
-  const [, to, id] = /^\?tab=([^#]*)(?:#heading=(.*))?$/.exec(anchor) ?? [];
+  const [, to, id, ...place] = SPOT.exec(anchor) ?? [];
   if (to === undefined || loaded && !tabs.some(listed => listed.id === decoded(to))) return false;
   if (decoded(to) !== tabId) selectTab(decoded(to));
   // Kept for the read that finds it: a refresh may start one that overtakes this, and one that
   // fails may be tried again.
   const opening = !loaded;
   if (opening) {
-    wanted = id;
+    wanted = { id, place };
     await load();
+    // Another tab was chosen while it was read, which selectTab() makes `tabId` too. A tab added
+    // since is still the one chosen, by its provisional ID or by the one Google lists it under.
+    if (decoded(to) !== chosen && decoded(to) !== tabId) return false;
   }
-  if (decoded(to) !== chosen) return false;
   // Not read, as when Google could not be reached: the spot may well still be there.
   if (!loaded) return true;
-  const heading = id === undefined ? undefined : headingAt(decoded(id));
+  const found = cellOf(place).length > 0 || id === undefined || !!headingAt(decoded(id));
   // The read that opens the tab has gone there itself, and the reader may have moved on since.
-  if (!opening) heading?.scrollIntoView({ block: 'start' });
+  // With neither the cell nor the heading in the tab drawn, the reader stays where they are, with
+  // what they selected.
+  if (!opening && !found) return false;
+  if (!opening) showSpot({ id, place });
   saySpot();
-  return id === undefined || !!heading;
+  return found;
+}
+
+// Brings a spot of the tab drawn into view: the cell at `place`, which is picked, or else the
+// heading `id` names, or with `top` the tab's top. A cell not there, one of a table told no number
+// here, or one of a tab still to be added, where nothing is picked, is none.
+function showSpot({ id, place = [], top }, opened) {
+  // Chosen over text the reader had selected, which is no longer where they are.
+  getSelection().removeAllRanges();
+  const cell = top ? [] : cellOf(place);
+  led = top ? '' : id === undefined ? undefined : decoded(id);
+  picker.keep();
+  const target = cell[0] ?? (top || led === undefined ? undefined : headingAt(led));
+  // A tab alone is its top, but one just opened, which is at its first change: unless its top was chosen.
+  if (target) target.scrollIntoView({ block: cell[0] ? 'center' : 'start' });
+  else if (top || led === undefined && !opened) document.scrollingElement.scrollTop = 0;
+  picker.set(cell);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Loading and refreshing
 
-// The heading the host sent this to, or a link led to in another tab, until that tab is read.
+// The spot the host sent this to, the heading a link led to in another tab, or the top of the tab
+// chosen while it is read, until that tab is read: as showSpot() takes it.
 let wanted;
 
 function selectTab(id) {
@@ -717,10 +918,14 @@ function selectTab(id) {
   // Where the reading was is a place in the tab left.
   document.scrollingElement.scrollTop = 0;
   // The copies offered are of the tab drawn, which is the one left until this one is read, as
-  // are the changes to step to and those counted as no longer fitting.
-  views.hidden = true;
-  setStops([]);
+  // are the changes counted as no longer fitting.
+  marks.offer(false);
   showStale(0, 'document');
+  // And what was picked, or the heading led to, is a thing of that tab: no spot is told until
+  // this one is read, or if it cannot be.
+  picker.set();
+  led = undefined;
+  saySpot();
 }
 
 // The looks `block` is set in that an edit made (merge.js), which its drawing does not hold.
@@ -745,7 +950,6 @@ async function load() {
   const current = ++generation;
   for (const key of unread) pictures.delete(key);
   unread.clear();
-  link();
   if (loaded) status('Updating…');
   else showSkeleton();
   try {
@@ -778,7 +982,7 @@ async function load() {
     }
     // Listed before the tab is read: one that cannot be drawn leaves the others to be opened.
     renderOutline();
-    const { drawing, pending, changes } = await asked;
+    const { drawing, pending, apart, changes } = await asked;
     if (current !== generation) return;
     const stale = changes.filter(change => change.stale).length;
     // The card is over every tab while a change waits on any of them.
@@ -799,8 +1003,8 @@ async function load() {
     }
 
     const { rows, lists } = merge(drawing, pending);
-    tab = { drawing, edits, rows, lists, changed: rows.some(row => row.mark) };
-    if (!tab.changed) view = 'after';
+    tab = { drawing, edits, rows, lists, apart, changed: rows.some(row => row.mark) };
+    view = tab.changed && marks.on() ? 'inline' : 'after';
 
     // The text is set in each font as it arrives, and the first time waits a moment for them:
     // a page set in a stand-in breaks its lines, and so its pages, somewhere else.
@@ -815,7 +1019,7 @@ async function load() {
     showStale(stale, 'document');
     status('');
     loaded = true;
-    if (wanted !== undefined) headingAt(decoded(wanted))?.scrollIntoView({ block: 'start' });
+    if (wanted) showSpot(wanted, true);
     wanted = undefined;
     saySpot();
   } catch (error) {
@@ -834,15 +1038,32 @@ export default {
     // kinds of file and starts one.
     document.head.append(...drawStyles, pageStyles, styleSheet);
     page.append(sheets);
-    pager = partNavigator('page');
-    new ResizeObserver(fit).observe(page);
-    addControl(views);
-    saySpot = reportSpot(host, here);
-    addEventListener('scroll', () => requestAnimationFrame(() => {
-      markHeading();
-      markPage();
+    marks = markChanges(on => {
+      showView(on ? 'inline' : 'after');
+      // A copy may leave out the heading the reader was at, and then tells the one still drawn
+      // over where they are, or the tab.
       saySpot();
-    }), { passive: true });
+    });
+    // A step to a page is the reader's own move there, from the text they selected, what they
+    // picked and the heading they were led to: they are where the view comes to rest.
+    pager = partNavigator('page', () => {
+      getSelection().removeAllRanges();
+      led = undefined;
+      picker.set();
+    });
+    new ResizeObserver(fit).observe(page);
+    saySpot = reportSpot(host, here, UNSAVED, '#sheets', '.chosen', selectedText);
+    addEventListener('scroll', () => {
+      // A scroll of the reader's own takes them from the heading they were led to: heard before
+      // the picker hears it, which tells the host as a pick leaves the view.
+      if (!picker.kept()) led = undefined;
+      requestAnimationFrame(() => {
+        markHeading();
+        markPage();
+        saySpot();
+      });
+    }, { passive: true });
+    picker = picking(pickable, () => saySpot());
     outline.addEventListener('outlinechange', markHeading);
     // Text is copied as the document has it, without the joiners draw.js sets its lines with.
     addEventListener('copy', event => {

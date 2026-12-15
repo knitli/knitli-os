@@ -42,6 +42,8 @@ export default defineGadgetsWorker({
     BLUEPRINTS: bindings.kv(),
     AVATARS: bindings.kv(),
     BLUEPRINT_CONTENT: bindings.r2({ name: "gadgets-blueprint-content" }),
+    // The images of feedback reports (feedback-reports.ts), and nothing else.
+    FEEDBACK_IMAGES: bindings.r2({ name: "gadgets-feedback-images" }),
     LOADER: bindings.workerLoader(),
     // Fork: this deployment bundles the frontend as assets on the backend.
     ASSETS: bindings.assets(),
@@ -87,4 +89,7 @@ export const migrations: DurableObjectMigration[] = [
   // Upstream's v4 (the deployment-wide admin audit log, admin-audit.ts) collides with our already-applied
   // v4 VoiceSession tag, so it is appended under a fork tag; never renumber an applied tag.
   { tag: "v4-upstream-admin-audit", new_sqlite_classes: ["AdminAuditDurableObject"] },
+  // The deployment-wide store of feedback reports (feedback-reports.ts). Upstream's own v5, which no
+  // fork tag uses.
+  { tag: "v5", new_sqlite_classes: ["FeedbackReportsDurableObject"] },
 ];

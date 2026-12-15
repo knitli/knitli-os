@@ -26,8 +26,8 @@ declare module "cloudflare:workers" {
 
 const USER: AiChatAuthorInfo = { type: "user", id: "effort-owner", name: "Owner" };
 const AGENT: AiChatAuthorInfo =
-    { type: "agent", id: "@cf/zai-org/glm-5.3-flash", name: "GLM" };
-const GLM_FLASH = "@cf/zai-org/glm-5.3-flash";
+    { type: "agent", id: "@cf/zai-org/glm-5.3", name: "GLM" };
+const GLM_FLASH = "@cf/zai-org/glm-5.3";
 
 async function withOwnerOverseer(
     fn: (overseer: any, impl: any) => Promise<void>): Promise<void> {
@@ -58,17 +58,17 @@ describe("effort chat metadata", () => {
   it("newChat seeds the effort override", async () => {
     await withOwnerOverseer(async (overseer, impl) => {
       let chatId = await overseer.newChat(
-          "hello", null, undefined, "high");
+          "hello", null, "review", undefined, "high");
       expect(impl.storage.chatMeta.get(chatId).reasoningEffort).toBe("high");
 
-      let plainId = await overseer.newChat("hello", null);
+      let plainId = await overseer.newChat("hello", null, "review");
       expect("reasoningEffort" in impl.storage.chatMeta.get(plainId)).toBe(false);
     });
   }, 30000);
 
   it("setChatEffort round-trips and null clears", async () => {
     await withOwnerOverseer(async (overseer, impl) => {
-      let chatId = await overseer.newChat("hello", null);
+      let chatId = await overseer.newChat("hello", null, "review");
       await overseer.setChatEffort(chatId, "low");
       expect(impl.storage.chatMeta.get(chatId).reasoningEffort).toBe("low");
       await overseer.setChatEffort(chatId, null);
@@ -78,11 +78,11 @@ describe("effort chat metadata", () => {
 
   it("rejects invalid levels and unknown chats", async () => {
     await withOwnerOverseer(async (overseer, impl) => {
-      let chatId = await overseer.newChat("hello", null);
+      let chatId = await overseer.newChat("hello", null, "review");
       await expect(overseer.setChatEffort(chatId, "ultra")).rejects.toThrow(
           "Invalid reasoning effort");
       await expect(overseer.newChat(
-          "hello", null, undefined, "ultra")).rejects.toThrow(
+          "hello", null, "review", undefined, "ultra")).rejects.toThrow(
           "Invalid reasoning effort");
       await expect(overseer.setChatEffort(999, "low")).rejects.toThrow("No such chatId");
       // Failed writes leave no trace.

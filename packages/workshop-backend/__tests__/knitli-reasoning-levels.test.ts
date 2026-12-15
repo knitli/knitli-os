@@ -26,8 +26,9 @@ declare module "cloudflare:workers" {
 
 const INITIATOR: AiChatAuthorInfo = { type: "user", id: "user-1", name: "User" };
 
-const GLM_FLASH = "@cf/zai-org/glm-5.3-flash";
-const DEEPSEEK_PRO = "@cf/deepseek-ai/deepseek-v4-pro-0813";
+// pi 1.10 renamed these catalog entries; the maps are unchanged.
+const GLM_FLASH = "@cf/zai-org/glm-5.3";
+const DEEPSEEK_PRO = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 const KIMI_CODE = "@cf/moonshotai/kimi-k2.7-code";
 
 function gatewayEnv(overrides: Partial<Cloudflare.Env> = {}): Cloudflare.Env {
@@ -333,7 +334,7 @@ describe("effort request capture", () => {
 
   it("maps effort on the direct Workers AI REST path too", async () => {
     let handle = getModel(directEnv(), {
-      provider: "cloudflare", model: "@cf/zai-org/glm-5.2",
+      provider: "cloudflare", model: "@cf/zai-org/glm-5.3",
       accountId: "account-id", apiToken: "token",
     }, INITIATOR);
     expect(handle.model.baseUrl).toContain("api.cloudflare.com");

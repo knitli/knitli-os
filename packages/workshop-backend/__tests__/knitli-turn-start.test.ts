@@ -24,8 +24,8 @@ declare module "cloudflare:workers" {
 
 const USER: AiChatAuthorInfo = { type: "user", id: "turn-owner", name: "Owner" };
 const AGENT: AiChatAuthorInfo =
-    { type: "agent", id: "@cf/zai-org/glm-5.3-flash", name: "GLM" };
-const GLM_FLASH = "@cf/zai-org/glm-5.3-flash";
+    { type: "agent", id: "@cf/zai-org/glm-5.3", name: "GLM" };
+const GLM_FLASH = "@cf/zai-org/glm-5.3";
 const PRESET_TEXT = "You are a terse code reviewer. Answer in bullet points only.";
 
 // Direct Workers AI REST config; credentials are dummies -- fetch is stubbed below.
@@ -92,7 +92,7 @@ async function withTurn(
     try {
       let chatId = await impl.newChat(
           userStub, { profile: USER, aiModel: { profile: AGENT, config: CONFIG } },
-          "hi", undefined, effort, prompt);
+          "hi", "review", undefined, effort, prompt);
       // The turn runs detached (startAgent returns void); wait for its teardown.
       let deadline = Date.now() + 20000;
       while (impl.storage.activeAgents.get(chatId) !== undefined) {

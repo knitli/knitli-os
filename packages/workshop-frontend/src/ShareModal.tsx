@@ -18,6 +18,7 @@ import {
   PermissionEdge,
   WorkpieceId,
 } from '@gadgets/workshop-shared/api'
+import { resolveBindingResource } from '@gadgets/workshop-shared/gatekeeper'
 import { WorkshopButton, WorkshopIconButton } from './components/WorkshopControls'
 import { PersonAvatar } from './components/PersonAvatar'
 import { ComposerChip } from './components/ComposerChip'
@@ -25,10 +26,12 @@ import { copyToClipboard } from './clipboard'
 import { isImeComposing } from './keyboardEvent'
 import { useServerConfig } from './ServerConfigContext'
 import { useUserDirectorySearch } from './features/user-directory/useUserDirectorySearch'
+import { ShareWarning, type WarningResource } from './features/sharing/ShareWarning'
+import { useGatekeeperVendorsStatus } from './useGatekeeperVendors'
 import { useVendorBranding } from './useVendorBranding'
 import { ProtectedResourceList } from './ProtectedResourceList'
 import { ShareSnapshotPreview } from './ShareSnapshotPreview'
-import { getStoredSelectedModel } from './modelSelection'
+import { getStoredSelectedModel, newChatMode } from './modelSelection'
 import { logRpcFailure } from './rpcErrors'
 
 /**
@@ -98,6 +101,7 @@ function recipientLabel({ id, name }: StagedRecipient): string {
 // A revocation with `replaceWith` set switches "Anyone with your link" to that access: the new
 // default link is created, then the old one revoked.
 type ConfirmationTarget =
+  | { kind: 'upgrade'; profileId: string }
   | { kind: 'remove'; profileId: string; dependents: AffectedCollaborator[]; previewing: boolean; keepSet: Set<string> }
   | { kind: 'revoke'; linkId: string; dependents: AffectedCollaborator[]; previewing: boolean; keepSet: Set<string>; replaceWith?: GadgetAccess }
 
@@ -109,6 +113,8 @@ type Props = {
   target: ShareTarget
   currentUser: AiChatAuthorInfo | null
   authenticatedApi: RpcStub<AuthenticatedApi>
+  /** Hears of each connection deleted from the workspace here, once its row is gone. */
+  onConnectionDeleted?: (gatekeeperId: WorkpieceId) => void
 }
 
 function formatRelativeTime(date: Date): string {
@@ -251,7 +257,9 @@ function DottedDivider() {
   return <hr className="mx-2 my-2 border-0 border-t border-dotted border-kumo-line" />
 }
 
-export default function ShareModal({ open, onClose, overseer, metadata, target, currentUser, authenticatedApi }: Props) {
+export default function ShareModal({
+  open, onClose, overseer, metadata, target, currentUser, authenticatedApi, onConnectionDeleted,
+}: Props) {
   const toasts = useKumoToastManager()
   const [collaborators, setCollaborators] = useState<CollaboratorInfo[]>([])
   const [membershipStatus, setMembershipStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -348,7 +356,8 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
   const [adding, setAdding] = useState(false)
   const [newLinkNote, setNewLinkNote] = useState('')
   const [requirements, setRequirements] = useState<ObserverBindingNeed[] | null>(null)
-  const [requirementsFailed, setRequirementsFailed] = useState(false)
+  const [requirementsStatus, setRequirementsStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const requirementsFailed = requirementsStatus === 'failed'
   // A page of the dialog that stands in for the sharing view until its back button.
   const [subpage, setSubpage] = useState<'resources' | 'advanced' | 'snapshot' | null>(null)
   const [previewFullscreenRequested, setPreviewFullscreen] = useState(false)
@@ -511,14 +520,16 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
     setRequirements(null)
     const refresh = () => {
       const thisRequest = ++requestId
-      setRequirementsFailed(false)
+      setRequirementsStatus('loading')
       overseer.listObserverRequirements(grantFor(gadgetId, 'use'))
         .then(next => {
-          if (!cancelled && thisRequest === requestId) setRequirements(next)
+          if (cancelled || thisRequest !== requestId) return
+          setRequirements(next)
+          setRequirementsStatus('ready')
         })
         .catch(err => {
           console.error('Failed to load observer requirements:', err)
-          if (!cancelled && thisRequest === requestId) setRequirementsFailed(true)
+          if (!cancelled && thisRequest === requestId) setRequirementsStatus('failed')
         })
     }
     refresh()
@@ -699,6 +710,7 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
   // Queue a person in the composer and clear the field for the next name. Focus stays in the
   // input so a run of names can be entered without reaching for the mouse.
   const stageRecipient = (recipient: StagedRecipient) => {
+    if (confirmationTarget?.kind === 'upgrade') setConfirmationTarget(null)
     const label = recipientLabel(recipient)
     setComposerNotice(staged.some(entry => entry.id === recipient.id)
       ? `${label} is already listed.`
@@ -720,7 +732,7 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
     if (event.key === 'Enter') {
       event.preventDefault()
       if (typedRecipient) stageRecipient(typedRecipient)
-      else if (directoryQuery === '' && staged.length > 0) void handleInvite()
+      else if (directoryQuery === '' && staged.length > 0 && !inviteDisabled) submitInvite()
       return
     }
     if (event.key === 'Backspace' && addUsername === '' && staged.length > 0 && !adding) {
@@ -748,22 +760,64 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
     }
   }
 
+  const { vendors, settled: vendorsSettled } = useGatekeeperVendorsStatus(open ? authenticatedApi : null)
+  const checkReady = requirementsStatus !== 'loading' && (requirements?.length === 0 || vendorsSettled)
+  const { privateResources, total } = useMemo(() => {
+    const byId = new Map(vendors.map(vendor => [vendor.id.toLowerCase(), vendor]))
+    const resources = new Map<string, WarningResource | undefined>()
+    for (const need of requirements ?? []) {
+      const vendorId = need.vendorId.toLowerCase()
+      const key = vendorId + (need.resourceUrl ? ' url:' + need.resourceUrl : ' title:' + need.resourceTitle)
+      if (resources.get(key)) continue
+      const vendor = byId.get(vendorId)
+      const resource = vendor && resolveBindingResource(vendor.supportedResources, need)
+      resources.set(key, vendor && resource?.ownerOnly ? {
+        key,
+        title: need.resourceTitle || vendor.description.displayName,
+        serviceName: vendor.description.displayName,
+        logoUrl: resource.icon?.url ?? vendor.description.logo?.url,
+        color: resource.icon ? undefined : vendor.description.color,
+      } : undefined)
+    }
+    return { privateResources: [...resources.values()].filter(item => item !== undefined), total: resources.size }
+  }, [requirements, vendors])
+
+  // Staged chips already identify the invite; only an upgrade needs a separate target.
+  const confirmation = canInvite && privateResources.length > 0
+    ? confirmationTarget?.kind === 'upgrade' ? confirmationTarget
+      : staged.length > 0 && inviteAccess === 'use' ? { kind: 'invite' as const } : null
+    : null
+  const inviteDisabled = !canSubmitInvite || adding || confirmation?.kind === 'invite' || (inviteAccess === 'use' && !checkReady)
+  const submitInvite = () => {
+    if (inviteAccess === 'use' && privateResources.length) {
+      if (typedRecipient) stageRecipient(typedRecipient)
+      else setConfirmationTarget(null)
+      return
+    }
+    void handleInvite(typedRecipient)
+  }
+  // Keep the visible directory result highlighted until the click chooses it.
+  const keepHighlight = (event: React.MouseEvent) => {
+    if (directoryOpen) event.preventDefault()
+  }
+
   // Invite everyone staged, plus whatever the composer still holds. Each addCollaborator() call is
   // independently atomic and idempotent on the server, so they are all issued up front (pipelined
   // over the one connection) and the membership list is refetched once. Failures are not toasted:
   // the person's chip stays in the composer carrying the reason, so it can be fixed and resent.
   // The composer stays live meanwhile: more people can be staged (they wait for the next batch)
   // but none removed, since a call already issued cannot be cancelled.
-  const handleInvite = async (extra: StagedRecipient | null = null) => {
+  const handleInvite = async (extra: StagedRecipient | null = null, accessOverride?: GadgetAccess) => {
+    const effectiveAccess = accessOverride ?? inviteAccess
     const recipients = extra ? withRecipient(staged, extra) : staged
-    if (recipients.length === 0 || addingRef.current || inviteAccessForbidden) return
+    if (recipients.length === 0 || addingRef.current || (effectiveAccess === 'view' ? !snapshotSharingEnabled : !checkReady)) return
     if (extra) stageRecipient(extra)
 
     addingRef.current = true
     setAdding(true)
     try {
       const settled = await Promise.allSettled(
-        recipients.map(recipient => overseer.addCollaborator(recipient.id, grantFor(gadgetId, inviteAccess), undefined)))
+        recipients.map(recipient => overseer.addCollaborator(recipient.id, grantFor(gadgetId, effectiveAccess), undefined)))
       const added: AiChatAuthorInfo[] = []
       // Given the snapshot but already holding the full gadget, which a share never narrows.
       const keptFull: string[] = []
@@ -780,7 +834,7 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
           failed.push({ ...recipient, error: 'No account found for that username or email.' })
         } else {
           added.push(outcome.value.profile)
-          if (gadgetId !== undefined && inviteAccess === 'view' &&
+          if (gadgetId !== undefined && effectiveAccess === 'view' &&
               !holdsOnlyView(outcome.value.access, gadgetId)) {
             keptFull.push(outcome.value.profile.name)
           }
@@ -1063,7 +1117,8 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
         toasts.add({ title: 'No AI models are available to fix the gadget.', variant: 'error' })
         return
       }
-      const chatId = await overseer.newChat(snapshotFixPrompt(target.title), modelId)
+      const chatId = await overseer.newChat(snapshotFixPrompt(target.title), modelId,
+        newChatMode(currentUser?.id, containsRestrictedData))
       onClose()
       navigate({
         to: '/workspace/$id',
@@ -1120,11 +1175,17 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
               <DropdownMenu.RadioGroup
                 value={held}
                 onValueChange={(value: GadgetAccess) => {
-                  if (value !== held) void handleChangeAccess(profile, value)
+                  if (value === held) return
+                  if (value === 'use' && !checkReady) return
+                  if (value === 'use' && privateResources.length) {
+                    setConfirmationTarget({ kind: 'upgrade', profileId: profile.id })
+                    return
+                  }
+                  void handleChangeAccess(profile, value)
                 }}
               >
                 {offeredAccess.map(access => (
-                  <DropdownMenu.RadioItem key={access} value={access} disabled={access === 'view' && !removable} closeOnClick>
+                  <DropdownMenu.RadioItem key={access} value={access} disabled={access === 'view' ? !removable : !checkReady} closeOnClick>
                     {ACCESS_LABELS[access]}
                     <DropdownMenu.RadioItemIndicator />
                   </DropdownMenu.RadioItem>
@@ -1170,6 +1231,15 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
               )}
             />
           </div>
+        )}
+        {changeable && held === 'view' && confirmation?.kind === 'upgrade' && confirmation.profileId === profile.id && (
+          <ShareWarning resources={privateResources} onReview={() => openSubpage('resources')}>
+            <WorkshopButton tone="primary" size="sm" onClick={() => setConfirmationTarget(null)}>Keep view only</WorkshopButton>
+            <WorkshopButton tone="secondary" size="sm" disabled={confirmationBusy || !checkReady} onClick={() => {
+              setConfirmationTarget(null)
+              void handleChangeAccess(profile, 'use')
+            }}>Upgrade anyway</WorkshopButton>
+          </ShareWarning>
         )}
       </AccessRow>
     )
@@ -1232,6 +1302,24 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
               requirements={requirements ?? []}
               failed={requirementsFailed}
               vendorBranding={vendorBranding}
+              deletion={gadgetId === undefined ? {
+                overseer,
+                onDeleted: gatekeeperId => {
+                  const focused = document.activeElement
+                  flushSync(() => setRequirements(current =>
+                    current && current.filter(requirement => requirement.gatekeeperId !== gatekeeperId)))
+                  // The page closes with its last connection. Forget it was open, or a refresh
+                  // that lists a new connection would reopen it unasked.
+                  if (!resourcesButtonRef.current) setSubpage(current => current === 'resources' ? null : current)
+                  // Focus was on the deleted row, with no row left to take it, or on the page's
+                  // opener, which closed with it.
+                  if (focused instanceof HTMLElement && !focused.isConnected) {
+                    (backButtonRef.current ?? peopleInputRef.current)?.focus({ preventScroll: true })
+                  }
+                  onConnectionDeleted?.(gatekeeperId)
+                },
+                onFocusLost: () => backButtonRef.current?.focus({ preventScroll: true }),
+              } : undefined}
             />
           </div>
         )}
@@ -1368,12 +1456,9 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
             )}
             <WorkshopButton
               className="col-span-2 w-full !h-9 !rounded-xl !bg-kumo-base shadow-xs sm:col-span-1 sm:w-auto sm:min-w-[68px]"
-              onMouseDown={(event) => {
-                // Keep the visible result highlighted until the click handler chooses it.
-                if (directoryOpen) event.preventDefault()
-              }}
-              onClick={() => void handleInvite(typedRecipient)}
-              disabled={!canSubmitInvite || adding}
+              onMouseDown={keepHighlight}
+              onClick={submitInvite}
+              disabled={inviteDisabled}
             >
               {adding ? 'Inviting…' : inviteCount > 1 ? `Invite ${inviteCount} people` : 'Invite'}
             </WorkshopButton>
@@ -1473,6 +1558,26 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
           )}
 
           </div>
+          )}
+
+          {confirmation?.kind === 'invite' && (
+            <ShareWarning resources={privateResources} onReview={() => openSubpage('resources')}>
+              {gadgetId !== undefined && snapshotSharingEnabled && (
+                <WorkshopButton tone="primary" size="sm" disabled={!canSubmitInvite || adding} onMouseDown={keepHighlight} onClick={() => {
+                  setInviteAccess('view')
+                  void handleInvite(typedRecipient, 'view')
+                }}>Share view only</WorkshopButton>
+              )}
+              <WorkshopButton
+                tone={gadgetId !== undefined && snapshotSharingEnabled ? 'secondary' : 'primary'}
+                size="sm"
+                disabled={!canSubmitInvite || adding || !checkReady}
+                onMouseDown={keepHighlight}
+                onClick={() => void handleInvite(typedRecipient)}
+              >
+                {gadgetId !== undefined ? 'Share anyway' : 'Invite anyway'}
+              </WorkshopButton>
+            </ShareWarning>
           )}
 
           <section aria-labelledby="people-heading" className="mt-3">
@@ -1841,7 +1946,7 @@ export default function ShareModal({ open, onClose, overseer, metadata, target, 
             >
               <LockSimple size={14} weight="bold" className="shrink-0" />
               <span className="truncate">Protected resources</span>
-              {!requirementsFailed && <span className="shrink-0 opacity-70">({requirements?.length})</span>}
+              {!requirementsFailed && <span className="shrink-0 opacity-70">({total})</span>}
               <CaretRight size={12} weight="bold" className="shrink-0 opacity-70" />
             </button>
           ) : <span />}

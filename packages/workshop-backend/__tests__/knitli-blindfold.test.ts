@@ -303,7 +303,7 @@ async function withBlindfoldTurn(
     try {
       let chatId = await impl.newChat(
           userStub, { profile: USER, aiModel: { profile: AGENT, config: CONFIG } },
-          "hi");
+          "hi", "review");
       let deadline = Date.now() + 20000;
       while (impl.storage.activeAgents.get(chatId) !== undefined) {
         if (Date.now() > deadline) {

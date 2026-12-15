@@ -710,7 +710,7 @@ describe("observer readiness and privacy", () => {
       bobHeld[Symbol.dispose]();
       bobHeldWorkspace[Symbol.dispose]();
 
-      // Everyone re-opens against the widened scope. The queued action and hook survived, the hook
+      // Everyone re-opens against the widened scope. The action's record and the hook survived, the hook
       // enables without a second restart (its connection is already in scope via the binding), and
       // fresh sessions work. The session open is part of the probe: openWorkspace succeeding does not
       // mean the abort landed yet.
@@ -732,7 +732,12 @@ describe("observer readiness and privacy", () => {
         const freshSession = reopened.freshSession as RpcStub<TestSessionApi>;
         await expect(freshSession.observe()).resolves.toBeUndefined();
         await expect(freshSession.act()).resolves.toBeUndefined();
-        await expect(reopened.freshOwner.approveAction(pendingAction.id)).resolves.toBeUndefined();
+        // The action was staged outside any chat, which upstream applies at once, so there is no
+        // approval left to give: its record is what must have survived the restart.
+        const survived = (await reopened.freshOwner.listActions()).entries.find(
+          (action) => action.id === pendingAction.id,
+        );
+        expect(survived?.description.title).toBe("Test action");
         await expect(startFixtureHook(thingUrl("use-bound"))).resolves.toEqual({
           status: 204,
         });

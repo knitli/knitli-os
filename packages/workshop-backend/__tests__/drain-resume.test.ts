@@ -1,7 +1,7 @@
 // A drain that auto-applies a user/OpenAPI-caller action resumes the agent turn waiting on
-// it, just as a manual approval does: approveAction fans non-agent decisions out to every chat
-// whose current turn references the action, and the drain must do the same once the earlier
-// manual gate clears.
+// it, just as a manual approval does: #recordApproval fans non-agent decisions out to every chat
+// whose current turn references the action, so a staged action applied once staging stops
+// holding it (here, restricted data was latched while it was submitted) resumes that turn.
 
 import { describe, expect, it, vi } from "vitest";
 import { env, RpcStub as NativeRpcStub } from "cloudflare:workers";
@@ -54,6 +54,7 @@ describe("drain resume for non-agent waiters", () => {
       };
       impl.ensureAmbientCapsules = async () => {};
       let startAgent = vi.fn();
+      let resume = vi.spyOn(impl, "resumeAgentAfterDecision");
       impl.startAgent = startAgent;
       impl.getGatekeeperFacet = () => ({ applyAction: async () => {} });
       impl.storage.gatekeepers.put({
@@ -72,10 +73,17 @@ describe("drain resume for non-agent waiters", () => {
         };
 
         // A suspended turn: no active agent, with agent-authored cards referencing both
-        // actions below.
+        // actions below. Staged actions apply as soon as they are submitted, so latch restricted
+        // data first: staging holds them until it clears.
         let started = new Date("2026-10-04T00:00:00Z");
-        impl.storage.chatMeta.put({ id: CHAT_ID, title: "Chat", started, lastActive: started });
+        impl.storage.chatMeta.put(
+            { id: CHAT_ID, title: "Chat", started, lastActive: started, mode: "review" });
         impl.addChatMessages(CHAT_ID, USER, [{ type: "message", message: "Do the thing." }]);
+        // The suspended turn's execution record: it is what a decision resumes (no agent runs).
+        impl.storage.activeAgents.put({
+          chatId: CHAT_ID, initiatorUserId: USER.id, modelId: AGENT.id, initiator: USER,
+        });
+        impl.storage.containsRestrictedData.put(true);
         await impl.submitAction(GATEKEEPER, 0, MANUAL_GATE, { from: "user" });
         await impl.submitAction(GATEKEEPER, 0, AUTO_SEND, { from: "user" });
         let [manual, auto] = [...impl.storage.actions.list()]
@@ -87,16 +95,20 @@ describe("drain resume for non-agent waiters", () => {
 
         await overseer.setAutoApprovedActionKind(GATEKEEPER, SEND);
         await flushBackground();
-        // The drain stops at the manual gate; nothing is applied yet.
+        // Staging holds both while restricted data is latched; nothing is applied yet.
+        expect(impl.storage.actions.get(manual.id).state).toBe("pending");
         expect(impl.storage.actions.get(auto.id).state).toBe("pending");
+        expect(impl.storage.chatMeta.get(CHAT_ID).activeAgent).toBeUndefined();
 
-        await overseer.approveAction(manual.id);
+        impl.storage.containsRestrictedData.put(false);
+        await impl.drainAutoApprovals(GATEKEEPER);
         await flushBackground();
 
         expect(impl.storage.actions.get(auto.id).state).toBe("approved");
-        expect(impl.storage.chatMeta.get(CHAT_ID).activeAgent).toEqual(AGENT);
-        expect(startAgent).toHaveBeenCalledTimes(1);
-        expect(startAgent.mock.calls[0]![0]).toBe(CHAT_ID);
+        // The last awaited action's approval resumes the suspended turn, durably (upstream's
+        // resume, not startAgent); the turn then runs and ends with no real model behind it.
+        expect(resume).toHaveBeenCalledWith(CHAT_ID, auto.id);
+        expect(startAgent).not.toHaveBeenCalled();
       } finally {
         overseer[Symbol.dispose]?.();
       }

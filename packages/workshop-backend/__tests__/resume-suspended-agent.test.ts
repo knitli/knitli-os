@@ -1,7 +1,9 @@
 // Resuming a suspended agent turn when the thread's model stops resolving. The approval that
 // triggers the resume is recorded before the model is looked up, so a failed lookup has to be
-// reported in the chat rather than fail the approval RPC. (The connection-accept trigger moved
-// to upstream's durable resume in #797; this covers the retained approval-summary resume.)
+// reported in the chat rather than fail the approval RPC. (Both resume triggers are upstream's
+// durable resume now: a failed model lookup there posts "The agent could not be resumed: ..."
+// from OverseerImpl's resume path, so the client-side resume these cases pinned is retired; what
+// remains is that approval itself needs no model lookup.)
 
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -15,7 +17,6 @@ vi.mock("capnweb-validate", () => ({ validateRpc: () => () => undefined, skipRpc
 const CHAT_ID = 1;
 const ACTION_ID = 41;
 const USER: AiChatAuthorInfo = { type: "user", id: "owner-id", name: "Test User" };
-const AGENT: AiChatAuthorInfo = { type: "agent", id: "retired-model", name: "Retired Model" };
 
 // A chat whose turn ended on an awaited action authored by `requester`, opened by a user whose
 // getChatContext() rejects with `reason` once the action is approved.
@@ -80,47 +81,6 @@ async function openSuspendedChat(requester: AiChatAuthorInfo, reason: string) {
 }
 
 describe("resuming a suspended agent whose model no longer resolves", () => {
-  it("approves the action and reports the reason in the chat", async () => {
-    let reason = 'The "Retired Model" model is disabled on this deployment by an administrator.';
-    let { client, meta, messages, record, getChatContext, logError, postAgentErrorMessage, startAgent } =
-        await openSuspendedChat(AGENT, reason);
-
-    await expect(client.approveAction(ACTION_ID)).resolves.toBeUndefined();
-
-    // The approval summary is the model's record that the action ran.
-    expect(messages.some(msg => msg.type === "message" &&
-        msg.message.includes("The user approved your action(s)"))).toBe(true);
-    expect(getChatContext).toHaveBeenCalledWith(AGENT.id);
-    expect(postAgentErrorMessage).toHaveBeenCalledTimes(1);
-    expect(postAgentErrorMessage).toHaveBeenCalledWith(
-        CHAT_ID, AGENT, expect.stringContaining(reason));
-    expect(logError).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      event: "agent.resume.suspended.model.resolve.failed", chatId: CHAT_ID, modelId: AGENT.id,
-    }));
-
-    // The approval stands, and no turn was started on the chat.
-    expect(record.state).toBe("approved");
-    expect(startAgent).not.toHaveBeenCalled();
-    expect(meta.activeAgent).toBeUndefined();
-  });
-
-  it("posts nothing when another turn started during the lookup", async () => {
-    let { client, meta, getChatContext, logError, postAgentErrorMessage, startAgent } =
-        await openSuspendedChat(AGENT, "No such model: retired-model");
-    let other: AiChatAuthorInfo = { type: "agent", id: "other-model", name: "Other Model" };
-    getChatContext.mockImplementation(async () => {
-      meta.activeAgent = other;
-      throw new Error("No such model: retired-model");
-    });
-
-    await expect(client.approveAction(ACTION_ID)).resolves.toBeUndefined();
-
-    expect(logError).toHaveBeenCalledTimes(1);
-    expect(postAgentErrorMessage).not.toHaveBeenCalled();
-    expect(startAgent).not.toHaveBeenCalled();
-    expect(meta.activeAgent).toBe(other);
-  });
-
   it("does not resume for an action no agent turn is waiting on", async () => {
     // The action message was not authored by an agent, so no turn waits on it and approval
     // completes without a model lookup (the durable handoff owns connection-request resumes).

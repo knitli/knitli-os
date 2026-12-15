@@ -398,6 +398,10 @@ export function buildCompactionState(
           chatBindings.set(capsule.bindingName, {type: "workpiece", id: capsule.gatekeeperId});
         }
       }
+      let {focus} = message;
+      if (focus?.bindingName !== undefined && !chatBindings.has(focus.bindingName)) {
+        chatBindings.set(focus.bindingName, {type: "workpiece", id: focus.gadgetId});
+      }
       foldWorkbookBindings(message, chatBindings, pendingNames);
       for (let call of message.toolCalls ?? []) {
         if (call.error) continue;

@@ -12,7 +12,10 @@ const testState = vi.hoisted(() => {
     conversationDraftEmpty: true,
     composerProps: null as unknown as ComponentProps<typeof import("./features/chat/composer/ChatComposer").ChatComposer>,
     addToast: vi.fn<(toast: unknown) => void>(),
-    authenticatedApi: { listModels, newWorkspace },
+    authenticatedApi: {
+      listModels, newWorkspace, whoami: async () => ({ id: "user-a" }),
+      getPreferredModel: async () => null, setPreferredModel: async () => {},
+    },
     currentUser: { id: "user-a", name: "User A" },
     listModels,
     navigate: vi.fn<(options: unknown) => void | Promise<void>>(),
@@ -93,7 +96,7 @@ describe("Home prompt route flow", () => {
     root = createRoot(container);
     await act(async () => root!.render(<HomePageContent />));
     await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Start conversation"]')!.click());
-    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model");
+    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model", "review");
     const navigation = testState.navigate.mock.calls.at(-1)![0] as { search: unknown; state: (previous: object) => object };
     expect(navigation.search).toEqual({ chat: 0 });
     expect(navigation.state({})).toEqual({ startVoiceChat: { chatId: 0, modelId: "model" } });
@@ -136,7 +139,7 @@ describe("Home prompt route flow", () => {
     await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Start conversation"]')!.click());
     if (failure === "pending chat") await act(async () => resolveChat(0));
     expect(testState.newWorkspace).toHaveBeenCalledTimes(1);
-    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model");
+    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model", "review");
     expect(dispose).not.toHaveBeenCalled();
     expect(testState.composerProps.getOverseer!()).toBe(overseer);
     expect(testState.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ params: { id: "workspace" }, search: { chat: 0 } }));
@@ -178,7 +181,7 @@ describe("Home prompt route flow", () => {
     const attachments = slashCommand ? undefined : [{ id: "uploaded-attachment" }];
     const formats = [{ position: 4, length: 5, noun: "draft", icon: "fileText" as const }];
     await act(async () => testState.composerProps.onSend(message, null, { capsules, attachments, formats }));
-    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model");
+    expect(newChat).toHaveBeenCalledExactlyOnceWith("", "model", "review");
     expect(sendChatMessage).toHaveBeenCalledExactlyOnceWith(0, message, null, { capsules, attachments, formats });
     expect(testState.newWorkspace).toHaveBeenCalledTimes(1);
     expect(testState.navigate).toHaveBeenLastCalledWith({ to: "/workspace/$id", params: { id: "workspace" }, search: { chat: 0 } });

@@ -17,7 +17,12 @@ vi.mock('@cloudflare/kumo', async () => {
 })
 vi.mock('@phosphor-icons/react', () => ({ Hexagon: () => null, ShieldWarning: () => null, UserPlus: () => null }))
 vi.mock('../../../ThemeContext', () => ({ useTheme: () => ({ resolvedThemeMode: 'light' }) }))
-vi.mock('../../../ServerConfigContext', () => ({ useServerConfig: () => null }))
+vi.mock('../../../FeatureFlagsContext', () => ({
+  useUiFeatureFlag: () => ({ enabled: true, loading: false }),
+}))
+vi.mock('../../../ServerConfigContext', () => ({
+  useServerConfig: () => null, useRefreshServerConfig: () => () => {},
+}))
 vi.mock('../../../errorReporting', () => ({ forwardTrustedFrameError: () => false }))
 vi.mock('../../../useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../../../components/SiteLogo', () => ({ default: () => null }))
@@ -37,7 +42,7 @@ const deferred = <T,>() => {
 }
 const user = (name: string): AiChatAuthorInfo => ({ type: 'user', id: name, name })
 const view = (siteName: string): AdminSettingsView => ({
-  signupsEnabled: true, userSearchEnabled: false, snapshotSharingEnabled: false, adminWorkspaceAccess: { effective: 'metadata', chosen: 'metadata', max: 'metadata' }, siteName, instanceInstructions: '', announcement: '',
+  signupsEnabled: true, superAdmin: false, userSearchEnabled: false, snapshotSharingEnabled: false, adminWorkspaceAccess: { effective: 'metadata', chosen: 'metadata', max: 'metadata' }, siteName, instanceInstructions: '', announcement: '',
   banner: { text: '', color: 'info' }, accentColor: '', formats: [], promptPresets: [], restrictedWebFetchHosts: [], restrictedWebFetchApprovals: false,
   adminAuditRetentionDays: { effective: 90, chosen: 90, min: 90 },
   resourceVendors: [{ vendorId: 'openapi', autoProvisions: false, enabled: true, displayName: 'OpenAPI', resources: [{ urlPattern: PATTERN, title: 'Fixture resource', description: 'Fixture', enabled: true }] }],

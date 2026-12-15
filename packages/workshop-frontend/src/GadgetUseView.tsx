@@ -15,6 +15,7 @@ import { WorkshopButton } from './components/WorkshopControls'
 import UserMenu from './components/UserMenu'
 import { GadgetPresence } from './components/GadgetPresence'
 import TopBarNotice from './TopBarNotice'
+import { ExpiredGatekeepersButton } from './components/ExpiredAccountsProvider'
 import GadgetExportMenu from './GadgetExportMenu'
 import { GadgetSnapshotStatus } from './GadgetSnapshotStatus'
 import { GadgetSnapshotCard } from './GadgetSnapshotCard'
@@ -57,7 +58,7 @@ type Props = {
   authenticatedApi: RpcStub<AuthenticatedApi>
   currentUserId: string | null
   // Whether the workspace or its socket is reconnecting, for the top-bar chip.
-  connectionLost: boolean
+  connectionLost?: boolean
 }
 
 // Matches the top bar height used by the full editor (and the home page header).
@@ -115,7 +116,7 @@ export default function GadgetUseView({
 
         {/* Right: snapshot status, presence and user menu */}
         <div className="flex items-center gap-2 flex-shrink-0">
-          <ConnectionChip lost={connectionLost} />
+          <ConnectionChip lost={connectionLost ?? false} />
           {snapshot && gadgetOpenFailure === null && (
             <GadgetSnapshotStatus {...snapshot} />
           )}
@@ -131,7 +132,15 @@ export default function GadgetUseView({
               currentUserId={currentUserId}
             />
           </span>
-          <UserMenu />
+          <ExpiredGatekeepersButton />
+          {/* A "use" collaborator can let admins read nothing of the workspace, and has no chat
+              open: the gadget in front of them is what a report from here is about. */}
+          <UserMenu
+            report={{
+              workspace: { id: metadata.id, access: 'view', title: metadata.title },
+              ...(selectedGadgetId !== null && { gadgetId: selectedGadgetId }),
+            }}
+          />
         </div>
       </div>
 

@@ -36,8 +36,8 @@ declare module "cloudflare:workers" {
 
 const USER: AiChatAuthorInfo = { type: "user", id: "prompt-owner", name: "Owner" };
 const AGENT: AiChatAuthorInfo =
-    { type: "agent", id: "@cf/zai-org/glm-5.3-flash", name: "GLM" };
-const GLM_FLASH = "@cf/zai-org/glm-5.3-flash";
+    { type: "agent", id: "@cf/zai-org/glm-5.3", name: "GLM" };
+const GLM_FLASH = "@cf/zai-org/glm-5.3";
 const PRESET_TEXT = "You are a terse code reviewer. Answer in bullet points only.";
 const INSTRUCTIONS = "Always sign off as the night-shift crew.";
 
@@ -151,22 +151,22 @@ describe("prompt chat metadata", () => {
   it("newChat seeds the prompt preset", async () => {
     await withOwnerOverseer(FIXTURES, async (overseer, impl) => {
       let chatId = await overseer.newChat(
-          "hello", null, undefined, undefined, {kind: "admin", id: "preset-1"});
+          "hello", null, "review", undefined, undefined, {kind: "admin", id: "preset-1"});
       expect(impl.storage.chatMeta.get(chatId).promptRef)
           .toEqual({kind: "admin", id: "preset-1"});
 
-      let plainId = await overseer.newChat("hello", null);
+      let plainId = await overseer.newChat("hello", null, "review");
       expect("promptRef" in impl.storage.chatMeta.get(plainId)).toBe(false);
 
       await expect(overseer.newChat(
-          "hello", null, undefined, undefined, {kind: "admin", id: "missing"}))
+          "hello", null, "review", undefined, undefined, {kind: "admin", id: "missing"}))
           .rejects.toThrow("No such prompt preset");
     });
   }, 30000);
 
   it("setChatPrompt round-trips and null clears", async () => {
     await withOwnerOverseer(FIXTURES, async (overseer, impl) => {
-      let chatId = await overseer.newChat("hello", null);
+      let chatId = await overseer.newChat("hello", null, "review");
       // The call returns the stamped ref (null when cleared) for the client's cache.
       expect(await overseer.setChatPrompt(chatId, {kind: "admin", id: "preset-1"}))
           .toEqual({kind: "admin", id: "preset-1"});

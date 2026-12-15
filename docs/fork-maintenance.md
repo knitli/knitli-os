@@ -230,6 +230,36 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-15 run (foundation `119c505d`, 48 commits from `2b51c198`): blocked, not merged
+
+Status: **blocked.** No sync is on `main`. This run re-scoped PR #99 (branch `sync/foundation-2026-12-10`)
+against upstream `119c505d`, which is ten commits past the 2026-12-12 range (`cf41a9fba`). Its
+conflict set grew, and it is the second run in a row that stopped on the decisions below.
+
+- **Scope.** `pnpm fork:sync --dry-run` on Node 24: 48 upstream commits; 100+ files changed on both
+  sides. The new commits add the Workshop app sidebar and classic-feature work (#1389, #1373, #1432),
+  Google Tasks and Calendar colours, the admin's agent reading the Admin API (#1221), and a feedback
+  channel (#1223). Several of them touch the same kernel files the fork changes.
+- **Trial merge.** `git merge --no-commit foundation/main` on `sync/foundation-2026-12-10`: **40 files,
+  133 hunks** conflicted (the 2026-12-12 run measured 39 files, 126 hunks). Thirteen are kernel files
+  (`workshop-backend/src/{access,admin-config,admin-settings,agent,overseer,server,sharing,user,
+  worktree-session}.ts`, `workshop-shared/src/{api,gatekeeper}.ts`, `storage-schema/*`). The merge was
+  aborted; the branch holds no half-resolved tree.
+- **Decisions still open** (unchanged from 2026-12-12 unless noted): the approval-model rewrite in
+  `overseer.ts` (1); the open path inside `SharingOpen.track()` (2); connection-removal wording (3,
+  product); retiring `connectionRestartRecovery.ts` (4); one `newChat` signature (5); `creationSpec`
+  required (6); the Access audience check, which is a security read (7); and whether upstream's OpenAPI
+  tooling (#1246) makes the fork's publisher redundant (8). 
+- **CI.** The 2026-12-12 run reported `Test (integration-tests)` red on `958f5e5`, in
+  `__tests__/workshop-sharing.test.ts` (a 30 s wait for a revoked document to leave Outputs). This run
+  did not reproduce it: no merge was completed, so no check was run on a merged tree. It still needs a
+  green required check before any merge.
+- **Environment.** The container has no `mise`, so Node 24 was used from `/opt/node24/bin` on `PATH`;
+  there is no `.cloudflare-os` clone (the `foundation` remote is enough for `fork:sync`).
+- **Undeclared fork adds** (from the dry-run, unchanged): `mise.toml`, `.agent/skills/.gitignore`,
+  `docs/workspace-idle-lease.md`, and several fork tests and modules. They need Tier-1 declarations or
+  a move, in the next sync that is allowed to proceed.
+
 ### 2026-12-12 sync (foundation `cf41a9fba`, 38 commits from `2b51c198`): blocked, not merged
 
 Status: **blocked.** No sync is on `main`. This run supersedes the 2026-12-11 range: the open sync PR

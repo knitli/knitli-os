@@ -1,9 +1,13 @@
 import {
   ADMIN_ACCESS_ERROR_CODES,
+  type AdminAccessExposure,
   type AdminAccessRecord,
+  type AdminAgentOrigin,
   type AdminAuditKind,
+  type AdminAuditRecord,
   type AdminSettingChange,
   type AdminVia,
+  type AdminViewAccess,
   type AdminWorkspaceAccess,
 } from '@gadgets/workshop-shared/api'
 import type { AuditSettings } from './auditSettings'
@@ -15,11 +19,15 @@ import type { AuditSettings } from './auditSettings'
 export const ACCESS_LEVEL_NAMES: Record<AdminWorkspaceAccess, string> = {
   off: 'Off',
   metadata: 'Metadata',
+  content: 'Content',
 }
 
 /** Each reason an admin's call into a workspace or a user's account was refused. */
 export const REFUSAL_NAMES: Record<NonNullable<AdminAccessRecord['refused']>, string> = {
   [ADMIN_ACCESS_ERROR_CODES.accessOff]: 'Access off',
+  [ADMIN_ACCESS_ERROR_CODES.contentOff]: 'Content off',
+  [ADMIN_ACCESS_ERROR_CODES.contentNotRequested]: 'Content not requested',
+  [ADMIN_ACCESS_ERROR_CODES.grantRequired]: 'No grant',
 }
 
 /** Each kind of record. */
@@ -28,10 +36,35 @@ export const KIND_NAMES: Record<AdminAuditKind, string> = {
   user: 'User access',
   write: 'Workspace write',
   setting: 'Setting change',
+  grant: 'Content grant',
 }
 
+/** What an admin's call can have exposed, as the filter and a record's tag say it. */
+export const EXPOSURE_NAMES: Record<AdminAccessExposure, string> = {
+  content: 'Content',
+  metadata: 'Metadata',
+}
+
+/** What the log is narrowed to by what calls exposed, as the filter and its chip say it. */
+export const EXPOSURE_FILTER_NAMES: Record<AdminAccessExposure, string> = {
+  content: 'Content reads',
+  metadata: 'Metadata only',
+}
+
+/**
+ * What a record's view was opened for, as its details say it: nothing for metadata, which a view
+ * is opened for unless content is asked for, and nothing for a record stored without the field.
+ */
+export const openedForName = (requested: AdminViewAccess | undefined) =>
+  !requested || requested === 'metadata' ? undefined : ACCESS_LEVEL_NAMES[requested]
+
 /** How an admin's calls reached the deployment. */
-export const VIA_NAMES: Record<AdminVia, string> = { api: 'API', cli: 'CLI' }
+export const VIA_NAMES: Record<AdminVia, string> = { api: 'API', cli: 'CLI', gatekeeper: 'Admin gatekeeper' }
+
+/** The agent a write came from, through the admin connection: none for one an admin made
+ * themselves, and for every other kind of record. */
+export const agentOf = (record: AdminAuditRecord): AdminAgentOrigin | undefined =>
+  record.kind === 'write' ? record.agent : undefined
 
 // The settings kept as lists of entries with ids, whose change with no key is a change of order.
 const ORDERED_SETTING_NAMES = new Map([
@@ -103,9 +136,14 @@ export const accessHelp = ({ chosen, effective, max }: AuditSettings['adminWorks
       'user’s account, Metadata withholds what each connected account’s gatekeeper says of it ' +
       '(its names, avatar and what it grants) and the ids of the user’s blueprints. Off refuses ' +
       'inspection, and reaches views already open within about a minute.',
+    'Content lets an admin also read what Metadata withholds of a workspace, but only under a live ' +
+      'grant: one its owner or someone who can edit it gave, or one given through an approved content access request. Never without one. ' +
+      'Each such read is recorded here with the grant it ran under.',
   ]
   if (max === 'off') {
     help.push('This deployment’s ADMIN_WORKSPACE_ACCESS_MAX allows no inspection (a value that is not a level counts as off).')
+  } else if (max !== 'content') {
+    help.push('Content cannot be chosen here: only this deployment’s ADMIN_WORKSPACE_ACCESS_MAX can allow it.')
   }
   if (chosen !== effective) {
     help.push(

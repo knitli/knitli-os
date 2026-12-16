@@ -4,9 +4,11 @@
 // metadata of chats that had a pending binding to the connection, which this used to do itself.)
 // See docs/fork-maintenance.md ("Remove connection from a workspace's connection list").
 
+import type { AiChatAuthorInfo } from "@gadgets/workshop-shared/api";
+
 /** The slice of OverseerImpl this reads and writes (OverseerImpl itself is not exported). */
 export interface ConnectionRemovalHost {
-  removeGatekeeper(id: number): void;
+  removeGatekeeper(id: number, resolvedBy?: AiChatAuthorInfo): void;
   storage: {
     gatekeepers: { get(id: number): { creationSpec?: { type: string } } | undefined };
     containsRestrictedData: { get(): boolean };
@@ -23,7 +25,8 @@ export interface ConnectionRemovalHost {
  * Owner-only data needs no such rule (its sticky latch blocks sharing). Otherwise removes the
  * connection, so a just-created one that read nothing can still be discarded.
  */
-export function removeConnection(host: ConnectionRemovalHost, id: number): void {
+export function removeConnection(
+    host: ConnectionRemovalHost, id: number, resolvedBy?: AiChatAuthorInfo): void {
   let record = host.storage.gatekeepers.get(id);
   if (record?.creationSpec?.type === "ambient") {
     throw new Error("Always-on connections cannot be removed from a workspace.");
@@ -33,7 +36,7 @@ export function removeConnection(host: ConnectionRemovalHost, id: number): void 
     throw new Error("This workspace holds restricted data, so this connection cannot be removed: " +
         "people admitted to the workspace later would no longer be checked for access to it.");
   }
-  host.removeGatekeeper(id);
+  host.removeGatekeeper(id, resolvedBy);
 }
 
 /** The slice of OverseerImpl that settling a removed connection's action touches. */

@@ -1,6 +1,7 @@
 // knitli-site#986: rejecting a pending action whose connection was removed settles it and releases
 // the agent turn suspended on it. Before, rejectAction reached for the removed connection's facet
 // and threw "removed from the workspace", so the action stayed pending with no way to clear it.
+// Upstream's removeGatekeeper() now settles those itself, which this pins.
 
 import { describe, expect, it, vi } from "vitest";
 import { env, RpcStub as NativeRpcStub } from "cloudflare:workers";
@@ -64,20 +65,17 @@ describe("rejecting an action on a removed connection", () => {
           initiatorUserId: USER.id, initiator: USER, callbackInitiated: false });
 
         impl.removeGatekeeper(REMOVED);
-        // Upstream's chat fan-out schedules its own background work when a chat is written (see
-        // markChatDirty), and rejecting writes the chat, so a count cannot show a drain. The drain
-        // for a removed connection would open its facet, which is what is checked below.
-        // Approving it still refuses: it cannot apply without its connection.
-        await expect(overseer.approveAction(7)).rejects.toThrow(/removed from the workspace/);
-        impl.getGatekeeperFacet.mockClear();
-
-        await overseer.rejectAction(7);
+        // Upstream's removeGatekeeper() settles what the connection had pending itself, as
+        // rejected by nobody, and releases the turn waiting on it, without opening the facet of a
+        // connection that is gone; so the user's own rejection finds nothing left to decide.
         let rejected = impl.storage.actions.get(7);
         expect(rejected.state).toBe("rejected");
-        expect(rejected.resolvedBy).toEqual(USER);
         expect([...impl.storage.actions.pendingByGatekeeper.get(REMOVED)]).toEqual([]);
         expect(impl.storage.activeAgents.get(CHAT_ID)).toBeUndefined();
         expect(impl.storage.chatMeta.get(CHAT_ID).activeAgent).toBeUndefined();
+        // Neither a decision nor a rejection can reopen it.
+        await expect(overseer.approveAction(7)).rejects.toThrow(/not pending/);
+        await expect(overseer.rejectAction(7)).rejects.toThrow(/not pending/);
         expect(impl.getGatekeeperFacet).not.toHaveBeenCalledWith(REMOVED);
 
         // A live connection is still told, and still drains.

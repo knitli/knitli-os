@@ -128,7 +128,7 @@ function observeStubRejections<T extends object>(
       // is interpreted as a nested RPC property access (the DO then rejects a call to "apply").
       const methods = target as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>;
       if (typeof prop !== "string") return (...args: unknown[]) => methods[prop](...args);
-      return (...args: unknown[]) => {
+      const call = (...args: unknown[]) => {
         const result = methods[prop](...args);
         if (typeof (result as PromiseLike<unknown> | undefined)?.then !== "function") return result;
         return (async () => {
@@ -140,6 +140,20 @@ function observeStubRejections<T extends object>(
           }
         })();
       };
+      // Fork: awaiting a property (`await facet.applyActions`, as the kernel does to find out
+      // whether a gatekeeper implements a method) must read it from the stub: it resolves to a
+      // stub of the method, or rejects with the stub's own TypeError when there is none. Without
+      // this it would resolve to the wrapper above, and every gatekeeper would look to implement
+      // every method.
+      return Object.assign(call, {
+        // oxlint-disable-next-line unicorn/no-thenable -- Deliberately an RPC property read, as a bare stub's.
+        then: (resolve?: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+            (value as unknown as PromiseLike<unknown>).then(resolve, (e: unknown) => {
+              onRejection(prop, e);  // As a call's rejection is: a reset aborts the dead facet.
+              if (reject) return reject(e);
+              throw e;
+            }),
+      });
     },
   });
 }

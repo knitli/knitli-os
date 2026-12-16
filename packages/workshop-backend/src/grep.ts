@@ -6,6 +6,7 @@
 import type { GrepFileError, GrepMatch } from "./worktree-binding";
 import type { WorkpieceId } from "@gadgets/workshop-shared/api";
 import { MAX_BUFFERED_BLOB_SIZE, type GitOid } from "@gadgets/workshop-shared/gatekeeper";
+import { isGitlinkRef } from "@gadgets/workshop-shared/code-change";
 import { UnreadableContentError, decodeBlobText, type WorkspaceGitCache } from "./git-cache";
 import type { BlobReader } from "./git-chunked-blob";
 import type { WorktreeTurnAccess } from "./agent";
@@ -82,6 +83,10 @@ export async function scanWorkpieceForGrep(
       continue;
     }
     let overlayText = overlay.get(scope);
+    if (scope !== "" && isGitlinkRef(overlayText)) {
+      failedScopes.set(scope, `${scope} is a submodule`);
+      continue;
+    }
     if (scope !== "" && overlayText !== undefined) {
       candidates.set(scope, { path: scope });
       namedFiles.add(scope);
@@ -115,20 +120,24 @@ export async function scanWorkpieceForGrep(
         // content can leak through matches (not even a symlink/submodule shape note).
         if (isPromptFileAnywhere(treeEntry.path)) continue;
         if (treeEntry.kind === "dir") continue;
+        if (removed.has(treeEntry.path) || overlay.has(treeEntry.path)) continue;
         if (treeEntry.kind === "symlink" || treeEntry.kind === "submodule") {
           errorByFile.set(treeEntry.path, `${treeEntry.path} is a ${treeEntry.kind}`);
           continue;
         }
-        if (removed.has(treeEntry.path) || overlay.has(treeEntry.path)) continue;
         candidates.set(treeEntry.path, { path: treeEntry.path, oid: treeEntry.oid, base });
       }
     }
-    for (let overlayPath of overlay.keys()) {
+    for (let [overlayPath, value] of overlay) {
       // Blindfold: prompt files are never searched (unreachable via the write guard, but
       // fail closed here too).
       if (isPromptFileAnywhere(overlayPath)) continue;
       if (prefix === "" || overlayPath.startsWith(prefix)) {
-        candidates.set(overlayPath, { path: overlayPath });
+        if (isGitlinkRef(value)) {
+          errorByFile.set(overlayPath, `${overlayPath} is a submodule`);
+        } else {
+          candidates.set(overlayPath, { path: overlayPath });
+        }
         found = true;
       }
     }
@@ -156,6 +165,7 @@ export async function scanWorkpieceForGrep(
       .toSorted((a, b) => a.path < b.path ? -1 : 1)) {
     try {
       let value = "oid" in candidate ? candidate : overlay.get(candidate.path)!;
+      if (isGitlinkRef(value)) continue;  // never a candidate (see above)
       let skipped = { lines: 0 };
       let found = typeof value === "string" ? matchingLines(value, pattern)
           : matchingBlobLines(

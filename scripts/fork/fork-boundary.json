@@ -54,7 +54,7 @@
     },
     {
       "path": "packages/workshop-backend/__tests__/knitli-connection-restart-bind.test.ts",
-      "reason": "Pins upstream's bind refusal for a connection added under a live build session, and its success after the reset, which the fork's connectionRestartRecovery.ts depends on (knitli/knitli-site#640)."
+      "reason": "Pins upstream's bind refusal for a connection added under a live build session, and its success after the reset, which upstream's replacement-session handling in the composer and connection list depends on (knitli/knitli-site#640)."
     },
     {
       "path": "packages/workshop-backend/__tests__/knitli-ambient-connection-request.test.ts",
@@ -381,10 +381,6 @@
       "reason": "Fork ambient-resource and prefill tests, split out when upstream #505 added its own GatekeeperModal.test.tsx so that file stays byte-identical."
     },
     {
-      "path": "packages/workshop-frontend/src/connectionRestartRecovery.ts",
-      "reason": "Fork-owned recovery for a picker's follow-up on a connection whose creation restarted the workspace (knitli/knitli-site#640); Connections.tsx and useComposerResources.ts call it."
-    },
-    {
       "path": "packages/workshop-backend/src/fork/connection-removal.ts",
       "reason": "Fork-owned removal of a connection from a workspace (knitli/knitli-site#607): re-puts affected chats' metadata; GatekeeperClient.remove() calls it."
     },
@@ -397,12 +393,8 @@
       "reason": "Fork-owned Remove connection action for a workspace's connection list (knitli/knitli-site#607); Connections.tsx only mounts it."
     },
     {
-      "path": "packages/workshop-frontend/src/connectionRestartRecovery.test.ts",
-      "reason": "Regression test for the fork-owned connectionRestartRecovery.ts."
-    },
-    {
       "path": "packages/workshop-frontend/src/Connections.fork.test.tsx",
-      "reason": "Regression test for Connections' fork wiring of connectionRestartRecovery.ts and RemoveConnection.tsx, kept out of upstream test files."
+      "reason": "Regression test for Connections' fork wiring of RemoveConnection.tsx, kept out of upstream test files."
     },
     {
       "path": "packages/workshop-frontend/src/features/chat/composer/ChatComposer.fork.test.tsx",
@@ -418,7 +410,7 @@
     },
     {
       "path": "packages/workshop-frontend/src/features/chat/composer/useComposerResources.fork.test.tsx",
-      "reason": "Regression test for the composer's fork wiring of connectionRestartRecovery.ts, so upstream's useComposerResources.test.tsx stays byte-identical."
+      "reason": "Regression test for the composer's fork handling of a modal-created connection that is not attached, so upstream's useComposerResources.test.tsx stays byte-identical."
     },
     {
       "path": "packages/workshop-frontend/src/features/chat/composer/attachments/spreadsheetTypes.ts",
@@ -555,6 +547,50 @@
     {
       "path": "docs/alarm-audit.md",
       "reason": "Audit of every Durable Object alarm() handler and the rules for new ones; upstream has no such file."
+    },
+    {
+      "path": "packages/gatekeeper-kit/src/shared-approval-queue.ts",
+      "reason": "Fork-added approval queue module; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/gatekeeper-kit/__tests__/workerd/shared-approval-queue.test.ts",
+      "reason": "Test for the fork-added shared approval queue; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/drain-resume.test.ts",
+      "reason": "Fork-added regression test for the auto-approval drain resuming agent turns; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/gatekeeper-facet-reset.test.ts",
+      "reason": "Fork-added regression test for gatekeeper facet reset; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-backend/__tests__/resume-suspended-agent.test.ts",
+      "reason": "Fork-added regression test for resuming a suspended agent; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/features/chat/attachmentFormatting.test.ts",
+      "reason": "Fork-added test for chat attachment formatting; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/features/notifications/notificationMute.test.tsx",
+      "reason": "Fork-added test for notification muting; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "packages/workshop-frontend/src/useResolveAction.test.tsx",
+      "reason": "Fork-added test for the resolve-action hook; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "docs/workspace-idle-lease.md",
+      "reason": "Fork-added design note for the workspace client-activity lease; no upstream counterpart (declared at the 2026-12-11 sync dry run)."
+    },
+    {
+      "path": "mise.toml",
+      "reason": "The fork's toolchain pin for mise (Node 24, pnpm); upstream has no mise.toml."
+    },
+    {
+      "path": ".agent/skills/.gitignore",
+      "reason": "Fork-local agent skills directory ignore list; no upstream counterpart."
     }
   ],
   "removedUpstreamPaths": {
@@ -575,9 +611,84 @@
   ],
   "reviewedSurvivors": [
     {
-      "token": "GadgetUIProps",
-      "path": "packages/workshop-frontend/src/GadgetUI.tsx",
-      "reason": "The props interface is the same in upstream's GadgetUI.tsx (it still defines and uses it). Upstream #1176 removed one indexed use, GadgetUIProps['gadget'] in an error-state type, not the name."
+      "token": "REPO_GADGET_REQUIREMENT",
+      "path": "packages/workshop-backend/__tests__/admin-workspace-view.test.ts",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "actionTag",
+      "path": "packages/workshop-backend/__tests__/fixtures.ts",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "canReadTelemetry",
+      "path": "packages/gatekeeper-cloudflare/src/cloudflare.ts",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "handleConnectionCreated",
+      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "pendingTitles",
+      "path": "packages/integration-tests/__tests__/github-hooks.test.ts",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "replaceUrlWithCapsule",
+      "path": "packages/workshop-frontend/src/features/chat/composer/useComposerResources.ts",
+      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "PROMPT_CHANGED_MESSAGE",
+      "path": "packages/workshop-frontend/src/features/chat/composer/useComposerResources.ts",
+      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "autoApproveTarget",
+      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
+      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "connectionAcceptRef",
+      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
+      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "isEditing",
+      "path": "packages/workshop-frontend/src/SettingsPage.tsx",
+      "reason": "Upstream's own use: this file has the same 6 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "listChatChangesSince",
+      "path": "packages/workshop-backend/src/overseer.ts",
+      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "resourcesForAccount",
+      "path": "packages/workshop-frontend/src/GatekeeperModal.tsx",
+      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+    },
+    {
+      "token": "GLM_FLASH",
+      "path": "packages/workshop-backend/__tests__/knitli-chat-effort.test.ts",
+      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
+    },
+    {
+      "token": "GLM_FLASH",
+      "path": "packages/workshop-backend/__tests__/knitli-chat-prompt.test.ts",
+      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
+    },
+    {
+      "token": "GLM_FLASH",
+      "path": "packages/workshop-backend/__tests__/knitli-reasoning-levels.test.ts",
+      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
+    },
+    {
+      "token": "GLM_FLASH",
+      "path": "packages/workshop-backend/__tests__/knitli-turn-start.test.ts",
+      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
     }
   ]
 }

@@ -46,6 +46,10 @@
     {
       "binding": "BLUEPRINT_CONTENT",
       "bucket_name": "gadgets-blueprint-content"
+    },
+    {
+      "binding": "FEEDBACK_IMAGES",
+      "bucket_name": "gadgets-feedback-images"
     }
   ],
   "worker_loaders": [
@@ -105,6 +109,12 @@
       "tag": "v4-upstream-admin-audit",
       "new_sqlite_classes": [
         "AdminAuditDurableObject"
+      ]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": [
+        "FeedbackReportsDurableObject"
       ]
     }
   ]

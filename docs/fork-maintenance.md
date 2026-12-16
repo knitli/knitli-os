@@ -230,6 +230,141 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-15 sync (foundation `57040a45`, 53 commits from `2b51c198`)
+
+Status: **merged on `sync/foundation-2026-12-10`, awaiting review (PR #99).** This replaces the four
+"blocked, not merged" entries of 2026-12-10..12-15, which recorded eight decisions; they are taken as
+below. Every choice was made by the sync agent in the maintainer's absence, with the smaller diff
+preferred; each is reversible and is listed so it can be redirected. Upstream has moved three
+commits past this tip (`bb3a6468`: #1417, #1460, #1456), left for the next sync.
+
+- **Checks (Node 24, pnpm 12.26.0; no `mise` in the container).** `pnpm fork:sync --verify` exits 0
+  (106/106 typechecks, merge audit clean); `lint:check`, `types:scripts`, `configs:check` pass and
+  the release builds (25 workers); the uncached suites pass except one test that fails the same way on upstream
+  (below). Nothing was skipped. `PendingChangesTray.browser.test.tsx > keeps the connection name
+  readable beside its preview link` fails identically on a pristine `foundation/main` (179.4375 vs
+  173.34375, a layout assertion under this container's Chromium and fonts). The browser tests need
+  `chromium_headless_shell-1255`, which the container lacks, so they ran against build 1243 through
+  a temporary symlink.
+- **Approval model (kernel, decision 1).** Upstream's branch-list apply path (#1160, #1393, #1401)
+  replaces `applyPendingAction()`'s single chokepoint with `applyPendingAction()` (creation) and
+  `applyActionList()` (everything else, manual or automatic). The fork's revocation fence
+  (`assertNoRevocationPending()`) is now the first line of both, and the apply-time
+  `ActionApplyContextImpl` is the third argument to `applyAction()` in `applyActionList()`'s
+  one-at-a-time branch. **Known gap:** a gatekeeper that has adopted branches is applied through
+  `applyActions()` (`#applyRun`), which carries no `ActionApplyContext`. Only vendors in
+  `AUDIENCE_VENDORS` (messaging, execution, memory) may use that context, and none of them
+  implements `applyActions()` yet (Google Tasks, the first upstream user, is not one). Thread it
+  before one does.
+- **Approval-turn continuation (retired in part).** Upstream now resumes an agent durably from
+  `#recordApproval()`, for manual and automatic approvals, so the fork's client-side
+  `#maybeResumeAfterActionDecision`, `#resumeAfterDrain`, `#resumeSuspendedAgent` and the
+  drain-and-resume wrapper around the auto-approval drain are deleted; the fork's summary text and waiter scoping live
+  in `resumeAgentAfterDecision()` and `approvalWaiters()`. Kept, now in `#recordApproval()` so a
+  manual approval, a drain and a rule's apply all reach it: an approval by a non-agent caller
+  (user, gadget, OpenAPI) fans out to the chats whose current turn waits on the action. **Dropped:**
+  the waiter stability recheck around the profile fetch, and two `resume-suspended-agent.test.ts`
+  cases that pinned the removed client-side path ("approves the action and reports the reason",
+  "posts nothing when another turn started"). Upstream's resume posts "The agent could not be
+  resumed: ..." on a failed model lookup; no test here pins that yet. **Regression found and fixed
+  by the sync's tests:** upstream's `#autoApply` marks a rule-applied action as awaited, so the
+  fork's mid-run snapshot in `consumeCapturedActions()` took it as a person's approval and caused an
+  extra model request (upstream's `durable-decision-resume` property test caught it); the snapshot
+  now skips `autoApproved` actions.
+  **Cross-caller waits (found by Codex's review of #99):** `#decisionWait()` counted only actions
+  whose caller was an agent, so the fan-out above found no wait for a user/OpenAPI-caller action and
+  discarded the suspended execution instead of resuming it. The one fork condition there now also
+  counts an action referenced by an agent-authored card; `__tests__/drain-resume.test.ts` asserts
+  the execution record survives.
+- **Open path (kernel, decision 2).** `open()` is upstream's `SharingOpen.track()` body with the
+  fork's lines re-applied inside it: the idle lease (`assertLive()`, `addNotifier()`,
+  `clientActivity()`), `wrapUserDo()` on the user stubs, the sharing-prohibited gate, the last
+  handoff guards, `openCollaboratorBookkeeping()` in place of upstream's inline listing block (whose
+  content is unchanged upstream, so `fork/collaborator-open.ts` still matches), and `ownedByClient()`
+  on every returned interface. `getGadget()`/`getGadgetSnapshot()` keep `ownedByClient()` inside
+  `track()`. `ensureObserver()` takes upstream's optional `open` and calls `open?.scoped(scope)`
+  before the fork's accountless-admission record.
+- **Connection removal (product, decision 3).** Upstream's trash control ("Delete connection")
+  stays the only Delete; `RemoveConnectionRow` still wraps its confirmation. The fork's inline
+  binding-name editor in `Connections.tsx` is dropped: upstream edits bindings in `GatekeeperModal`
+  (#1362). Backend: `removeConnection()` in `fork/connection-removal.ts` now takes and forwards
+  upstream's `resolvedBy`, and `GatekeeperClientImpl.remove()` calls it after upstream's
+  already-removed no-op and chats-using check.
+- **`connectionRestartRecovery.ts` retired (decision 4).** Upstream #1364 handles the restart with
+  `deferToReplacementSession`, covered by upstream's `useComposerResources.test.tsx`. The module, its
+  test, five composer fork cases and one `GatekeeperModal` fork case are deleted;
+  `useComposerResources.ts` is upstream's file plus the fork's URL-occurrence tracking.
+- **`newChat` (decision 5).** One signature: `newChat(initialMessage, modelId, mode, options?,
+  effort?, prompt?, hasSpeech?)`, upstream's `mode` required and in upstream's position, the fork's
+  seeds as trailing optionals. Every caller changed (`ChatInterface`, `routes/index.tsx`, voice
+  launch). `OverseerImpl.newChat()` validates `mode`, then the fork's effort and prompt.
+- **`creationSpec` required (decision 6).** Upstream's type is adopted (`GatekeeperRecord`).
+  `initializing` and `ownerOnly` stay as fork fields beside it; the fork's legacy-connection
+  tolerance in the readiness check is now unreachable for new records and harmless for old ones.
+- **Access audiences (kernel, security read, decision 7).** The fork's verifier lives in
+  `packages/observability/src/access.ts` (Tier 1), so upstream's #1413 change is carried there, not
+  in `workshop-backend/src/access.ts` (still a re-export). `CF_ACCESS_AUD` is split on commas,
+  trimmed and emptied of blanks, and passed to `jose` as an array; the pinned `RS256` list is kept.
+  A value with no entry left (`","`) becomes `[]`, which `jose` rejects, so a malformed setting fails
+  closed rather than open. Read as an auth check: the issuer, algorithm and signature checks are
+  unchanged and only the accepted audiences widen, to those the admin lists.
+- **OpenAPI tooling (decision 8): not retired.** Upstream's #1246 (provider calls through generated
+  types) did not conflict with the fork's publisher, and the 2026-09-12 and 2026-09-22 entries still
+  hold; whether the fork's publisher is now redundant is untested here and stays open below.
+- **Smaller resolutions.** `sharing.ts`: upstream's `redeemShareKey()` reasons (`unknown`, `revoked`,
+  `unshareable`) with the fork's re-resolve after the profile RPC, returning the same reasons.
+  `worktree-session.ts`, `grep.ts`: upstream's bodies with the prompt-file blindfold line re-applied.
+  `admin-config.ts`: upstream's `adminConnectionEnabled()` kept; `unresolvedResourceRestrictions()`
+  is not (the fork's opt-in model has no `disabledResources`). `admin-settings.ts`:
+  `AdminApiImpl(ctx, env, adminUserId, caller, inferenceAdmin?)`, upstream's caller object with the
+  fork's inference service last. `cloudflare.config.ts`: `v4` VoiceSession and
+  `v4-upstream-admin-audit` kept, upstream's `v5` FeedbackReports appended (never renumber an applied
+  tag). `GadgetUseView`'s `connectionLost` prop is optional so upstream's new test stays unchanged.
+  Gatekeepers: upstream's connect-handshake kit with the fork's connect initiator as `initiator`
+  metadata (github, pagerduty, microsoft); gitlab keeps `minAccessLevel` inside upstream's `fenced()`.
+- **Boundary.** `fork-boundary.json`: the two `connectionRestartRecovery` entries are removed, three
+  reasons are reworded, the `GadgetUIProps` survivor ack no longer matched and is dropped, and eleven
+  fork-added files the dry-run listed as undeclared are now declared (`mise.toml`, the idle-lease
+  note, the shared approval queue and its test, five backend/frontend regression tests).
+- **`api-cli` omitted command.** Upstream's `emit.test.ts` now asserts that `Overseer` leaves no method
+  out of the CLI, while the fork omits `getAmbientGatekeeper` (it would outrank `get-gatekeeper-by-id`
+  in `search`, which upstream's `run.test.ts` also pins). `FORK_OMITTED_COMMANDS` is exported from
+  `generator/emit.ts` and the assertion expects it: three lines in an upstream test, one in `emit.ts`.
+  Dropping the omission instead fails the `search` test, so both stay until upstream names the
+  fork's method itself.
+- **Alarm kill switch.** Upstream's new `FeedbackReportsDurableObject.alarm()` calls
+  `haltIfAlarmsDisabled()` first (one line plus its import), and `docs/alarm-audit.md` has a row for
+  it; `scripts/fork/alarm-guard-coverage.test.ts` fails the sync otherwise.
+- **Facet proxy and `adoptsBranches()` (regression found by the integration suite).** Upstream's
+  `adoptsBranches()` decides whether a gatekeeper has adopted branches by awaiting
+  `facet.applyActions` and treating a TypeError "does not implement the method" as no. The fork's
+  `abortFacetOnReset()` proxy (`do-retry.ts`) wrapped every property of the facet in a call wrapper,
+  so that await resolved to the wrapper and every gatekeeper looked to implement `applyActions()`:
+  legacy gatekeepers were handed lists they could not take, and writes never applied (a dozen
+  integration tests timed out waiting for them). The wrapper now carries a `then` that reads the
+  property from the stub (and reports its rejection to the reset observer, as a call's is), so an
+  awaited read behaves as it does on a bare stub. Any new kernel code
+  that awaits a facet property depends on this; `__tests__/workshop-apply-actions.test.ts` in
+  `integration-tests` pins it (a unit test cannot, since it needs a real facet stub).
+- **Possibly dead, not removed:** `rejectIfConnectionRemoved()` and its helpers in
+  `fork/connection-removal.ts`. Upstream's `removeGatekeeper()` now rejects a removed connection's
+  pending actions itself, so a pending action on a removed connection should not exist; the call in
+  `rejectAction()` is kept until that is shown (`knitli-removed-connection-reject.test.ts` was
+  rewritten around upstream's behavior and no longer reaches it).
+- **pi 1.10 renamed catalog models** (`glm-5.3-flash` and `glm-5.2` to `glm-5.3`, `deepseek-v4-pro-0813`
+  to `deepseek-v4.1-flash-1017`); the model ids in `knitli-reasoning-levels`, `knitli-turn-start`,
+  `knitli-chat-effort` and `knitli-chat-prompt` follow, and the reasoning maps are unchanged.
+- **Upstream tests edited (one line each, `fork:` comment):** `branch-identity.test.ts` (a stored
+  connection with a `creationSpec` for the session it opens), `admin-owner-grants.test.ts` (the
+  stubbed sharing manager answers `getEffectiveAccess`), `attachment-worktrees.test.ts` and
+  `worktree-replica.test.ts` (the `mode` argument; a `creationSpec`), `access.test.ts` (RS256 tokens,
+  since the verifier pins RS256), `ChatInterface.actions.test.tsx` (an API override keeps two methods
+  the fork's chat code calls), `emit.test.ts` (above).
+- **Test harness drift fixed in fork-owned files:** `useServerConfig`/`useRefreshServerConfig` in the
+  `GatekeeperModal` module mock, `subscribeToActions` on two `Connections` overseer fakes, the new
+  required `superAdmin` field in four admin fixtures, and `KitTestSessionTarget` passing the fixture's
+  extra hook factories to `TestSessionTarget`.
+
 ### 2026-12-03 sync (foundation `6172879f`, 46 commits from `2ca27fb0`): draft, blocked
 
 Status: **draft.** This run merged the remaining upstream commits (`3d98b7ae..a77c93b2`, 14) into the earlier run's branch, `sync/foundation-2026-11-25`, so PR #95 carries the whole range. `pnpm fork:sync --verify` exits 0 (typecheck 105/105, merge audit clean, no survivors). `pnpm lint` passes on Node 24. The workshop-backend unit suite had 7 failing cases in 3 files before this run's fixes; one is still open (Open 1). Four integration files crash on `origin/main` as well (Open 2). Entries below not touched by this merge were not re-verified; the next run should.
@@ -306,7 +441,7 @@ the seams below were re-applied or retired on top of it.
   so approval, manual or automatic, cannot reach the world from a retained capability. Pinned by
   `knitli-deletion-fence.test.ts`.
 - **Readiness gate no longer refuses legacy connections:** `assertGatekeeperObserverReadiness()` ended
-  with `observerVendorId(record)`, which throws for a connection with no `creationSpec`; upstream's new
+  with a vendor lookup (upstream's former observer-vendor helper), which throws for a connection with no `creationSpec`; upstream's new
   property test (`durable-decision-resume`) stages writes through such a record in an owner-only
   workspace. The throw is gone from the gate; admission still refuses a legacy connection for
   collaborators (`#inScopeGatekeepers`).
@@ -815,6 +950,13 @@ authorizes a read after fetching it.
 
 ## Open questions
 
+- **Is the fork's OpenAPI publisher redundant now? (open since 2026-12-15, decision 8.)** Upstream
+  #1246 ships an OpenAPI-to-types generator and an HTTP path in `gatekeeper-kit`, so a provider can
+  be called through types generated from its OpenAPI description. It merged without touching the
+  fork's `openapi-publisher.ts`, and nothing here compared the two for behavior (auth modes, the
+  host protocol, the native SDK publisher). Retiring the fork's publisher is a retirement, so it
+  needs that comparison and the 2026-09-12 and 2026-09-22 inventory entries read against upstream's
+  tests first.
 - **Decided 2026-11-11 (maintainer): adopt upstream's subresource-based observer verification, for
   upstream's gatekeepers and for the fork's own.** Upstream's range `9092a4a..foundation/main`
   (69 commits, 804 files) moved every gatekeeper to `ObservationDescription.subresources` +

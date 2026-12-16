@@ -297,6 +297,22 @@ describe("abortFacetOnReset", () => {
     vi.restoreAllMocks();
   });
 
+  it("aborts the facet when an awaited property read rejects with a reset, as a call does", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = resetError(PRODUCTION_RESET);
+    const aborted: string[] = [];
+    const facets = { abort: (name: string) => { aborted.push(name); } } as unknown as DurableObjectFacets;
+    // A property of a native stub is callable and awaitable: awaiting it reads the property.
+    const property = Object.assign(() => {}, {
+      // oxlint-disable-next-line unicorn/no-thenable -- Models an RPC property read.
+      then: (_resolve: unknown, reject: (e: unknown) => unknown) => reject(error),
+    });
+    const facet = abortFacetOnReset({ applyActions: property }, facets, "gatekeeper7", new Map());
+    await expect((async () => await (facet as { applyActions: unknown }).applyActions)())
+        .rejects.toBe(error);
+    expect(aborted).toEqual(["gatekeeper7"]);
+  });
+
   it("aborts the named facet on a reset, rethrowing by identity without retrying", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const error = resetError(PRODUCTION_RESET);

@@ -147,6 +147,9 @@ describe("restarting a workspace whose loop counter is exhausted: fork paths", (
       },
     });
 
+    // The chat it names must exist: an action for a deleted chat is blocked.
+    let started = new Date();
+    impl.storage.chatMeta.put({ id: 7, title: "Chat", started, lastActive: started, mode: "review" });
     // A gadget-caller action naming a chat posts its card through the owner's chat context (a
     // user caller's chat is a slash command's, whose own event already shows it).
     // Association is fire-and-forget, so settle before asserting.

@@ -1,7 +1,7 @@
 import { DurableObject, RpcStub, RpcTarget } from "cloudflare:workers";
 import type {
-  ActionDescription, ActionField, ActionKind, ApprovalQueue, Gatekeeper, GitCache, HookController,
-  HookDescription, ObservationDescription, ResourceDescription,
+  ActionDescription, ActionField, ActionKind, ApprovalQueue, BranchView, Gatekeeper, GitCache,
+  HookController, HookDescription, ObservationDescription, ResourceDescription,
 } from "@gadgets/workshop-shared/gatekeeper";
 import type { GadgetFocus, UiModule } from "@gadgets/workshop-shared/gadget-ui";
 import { tableCounts } from "./doc-store-scenarios";
@@ -100,6 +100,9 @@ export class UserAccount extends DurableObject<Env> {
   setGranted(patterns: string[]): void {
     this.ctx.storage.kv.put("granted", patterns);
   }
+
+  /** Takes what a Calendar read saw shared, which only the real account caches for its checks. */
+  async recordSharedEvents(_subresources: string[], _token: string): Promise<void> {}
 }
 
 type GatekeeperProps = { userObjectId: string; documentId: string };
@@ -318,11 +321,19 @@ class TestApprovalQueue extends RpcTarget implements ApprovalQueue {
   async getExecutionId(): Promise<string | undefined> {
     return undefined;
   }
+
+  async getBranch(): Promise<BranchView> {
+    return { branch: null };
+  }
+
+  async holdsAction(): Promise<boolean> {
+    return false;
+  }
+
   // No test here fetches through the session's caller's policy.
   async getFetcher(): Promise<Fetcher> {
     throw new Error("getFetcher() is not supported by this fake queue.");
   }
-
 }
 
 export class TestHooks extends DurableObject<Env> {

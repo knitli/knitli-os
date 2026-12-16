@@ -68,7 +68,7 @@ vi.mock('@cloudflare/kumo', async () => {
 })
 
 const view = (promptPresets: PromptPreset[]): AdminSettingsView => ({
-  signupsEnabled: true, userSearchEnabled: false, snapshotSharingEnabled: false, adminWorkspaceAccess: { effective: 'metadata', chosen: 'metadata', max: 'metadata' }, siteName: '', instanceInstructions: '', announcement: '',
+  signupsEnabled: true, superAdmin: false, userSearchEnabled: false, snapshotSharingEnabled: false, adminWorkspaceAccess: { effective: 'metadata', chosen: 'metadata', max: 'metadata' }, siteName: '', instanceInstructions: '', announcement: '',
   banner: { text: '', color: 'info' }, accentColor: '', resourceVendors: [], formats: [],
   promptPresets, restrictedWebFetchHosts: [], restrictedWebFetchApprovals: false,
   adminAuditRetentionDays: { effective: 90, chosen: 90, min: 90 }, voice: DEFAULT_VOICE_CONFIG,
@@ -82,6 +82,9 @@ const state = vi.hoisted(() => {
   }
 })
 
+vi.mock('./FeatureFlagsContext', () => ({
+  useUiFeatureFlag: () => ({ enabled: true, loading: false }),
+}))
 vi.mock('./AuthContext', () => ({
   useAuthenticatedApi: () => ({ authenticatedApi: state.authenticatedApi, isAdmin: true }),
 }))

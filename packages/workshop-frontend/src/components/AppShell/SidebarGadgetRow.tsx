@@ -5,10 +5,13 @@ import { MENU_CONTENT, MENU_ITEM, MENU_ITEM_DANGER, MENU_POSITIONER_STYLE } from
 import { useState, useEffect, useRef } from 'react'
 import type { WorkspaceMetadataWithTimestamps, NotificationMute } from '@gadgets/workshop-shared/api'
 import { WorkspaceNotificationsMenu } from '../../features/notifications/WorkspaceNotificationsMenu'
+import { ReportFeedbackItem } from '../../features/feedback-reports/ReportFeedbackItem'
+import { reportWorkspaceAccess } from '../../features/feedback-reports/reportWorkspaceAccess'
 import { useMuteDescription } from '../../features/notifications/notificationMute'
 import { isImeComposing } from '../../keyboardEvent'
 import { useUnreadState } from '../../features/notifications/UnreadStateBridge'
 import { UnreadBadge } from '../../features/notifications/UnreadBadge'
+import { CHATS_PAUSED, ChatsPausedMark, chatsPaused } from '../../features/notifications/ChatsPausedMark'
 
 function initials(title: string | undefined): string {
   const t = (title || 'Untitled').trim()
@@ -42,6 +45,7 @@ export default function SidebarGadgetRow({
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(gadget.title || '')
   const inputRef = useRef<HTMLInputElement>(null)
+  const actionsButtonRef = useRef<HTMLButtonElement>(null)
   const unread = useUnreadState()
   const unreadMessages = unread?.state?.workspaces.find(workspace => workspace.workspaceId === gadget.id)?.unreadMessageCount ?? 0
 
@@ -61,6 +65,7 @@ export default function SidebarGadgetRow({
   }
 
   const muteDescription = useMuteDescription(gadget.notificationMute)
+  const paused = chatsPaused(gadget)
 
   return (
     <Link
@@ -71,7 +76,7 @@ export default function SidebarGadgetRow({
       onClick={(e) => {
         if (renaming) e.preventDefault()
       }}
-      title={collapsed ? gadget.title || 'Untitled workspace' : undefined}
+      title={collapsed ? `${gadget.title || 'Untitled workspace'}${paused ? `\n${CHATS_PAUSED}` : ''}` : undefined}
     >
       <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-kumo-fill text-[10px] font-medium text-kumo-subtle">
         <span aria-hidden="true">{initials(gadget.title)}</span>
@@ -79,6 +84,11 @@ export default function SidebarGadgetRow({
           role="img"
           aria-label={`${unreadMessages} unread ${unreadMessages === 1 ? "message" : "messages"}`}
           className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-kumo-badge-blue" />}
+        {collapsed && paused && (
+          <span className="absolute -bottom-1 -right-1 rounded-full bg-kumo-elevated">
+            <ChatsPausedMark unnamed />
+          </span>
+        )}
       </div>
       {!collapsed && (
         <>
@@ -105,6 +115,7 @@ export default function SidebarGadgetRow({
               <span className="sr-only">{muteDescription}</span>
             </>
           )}
+          {paused && <ChatsPausedMark />}
 
           {/* Inside the row's <Link>: stopPropagation blocks the Link's SPA handler, so preventDefault
               is needed to stop the native <a> from navigating. */}
@@ -119,6 +130,7 @@ export default function SidebarGadgetRow({
                 render={
                   <button
                     type="button"
+                    ref={actionsButtonRef}
                     aria-label="Workspace actions"
                     className="absolute inset-0 flex h-6 w-full items-center justify-center rounded-md text-kumo-subtle opacity-0 transition-[opacity,color,background-color] group-hover:opacity-100 hover:bg-kumo-fill hover:text-kumo-default focus:opacity-100"
                   >
@@ -157,6 +169,10 @@ export default function SidebarGadgetRow({
                   mute={gadget.notificationMute}
                   onMuteChange={(mute) => onNotificationMuteChange(gadget, mute)}
                 />
+                <ReportFeedbackItem
+                  context={{ workspace: { id: gadget.id, access: reportWorkspaceAccess(gadget), title: gadget.title } }}
+                  opener={actionsButtonRef}
+                />
                 <DropdownMenu.Separator />
                 <DropdownMenu.Item
                   variant="danger"
@@ -173,7 +189,11 @@ export default function SidebarGadgetRow({
       )}
 
       {/* Collapsed rows show only the monogram (aria-hidden), so name the link for screen readers. */}
-      {collapsed && <span className="sr-only">{gadget.title || 'Untitled workspace'}</span>}
+      {collapsed && (
+        <span className="sr-only">
+          {gadget.title || 'Untitled workspace'}{paused && `, ${CHATS_PAUSED.toLowerCase()}`}
+        </span>
+      )}
     </Link>
   )
 }

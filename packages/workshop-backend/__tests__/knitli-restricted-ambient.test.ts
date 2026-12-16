@@ -1,6 +1,6 @@
 // Upstream #487's restricted mode suspends every auto-approval rule. The fork (#37) lets users
 // pre-approve action kinds on ambient (always-on) gatekeepers, which no gadget binds; this pins
-// that such a rule is suspended too, through the same autoApprovalRule() gate.
+// that such a rule is suspended too, through the same rule gate (#ruleFor).
 
 import { describe, expect, it, vi } from "vitest";
 import { env, RpcStub as NativeRpcStub } from "cloudflare:workers";
@@ -48,7 +48,7 @@ async function enableRuleAfterSubmit(restricted: boolean)
     impl.ensureAmbientCapsules = async () => {};
     // A facet whose apply succeeds, so an auto-approval that fires is observable as "approved".
     vi.spyOn(impl, "getGatekeeperFacet").mockReturnValue({ applyAction: async () => {} });
-    let apply = vi.spyOn(impl, "applyPendingAction");
+    let apply = vi.spyOn(impl, "applyActionList")  // upstream's drain applies through the list path;
 
     impl.storage.gatekeepers.put({
       id: AMBIENT, class: {} as any, resourceTitle: "Knitli Memory",

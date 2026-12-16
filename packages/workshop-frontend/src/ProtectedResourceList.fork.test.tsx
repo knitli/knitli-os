@@ -6,6 +6,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { ObserverBindingNeed } from '@gadgets/workshop-shared/api'
 
+vi.mock('@cloudflare/kumo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@cloudflare/kumo')>()),
+  useKumoToastManager: () => ({ add: vi.fn<(toast: unknown) => void>() }),
+}))
 vi.mock('./components/GatekeeperIcon', () => ({ GatekeeperIcon: () => <span data-testid="icon" /> }))
 
 import { ProtectedResourceList } from './ProtectedResourceList'

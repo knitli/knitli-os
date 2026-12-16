@@ -28,7 +28,7 @@ it("returns the committed prompt sequence, not an earlier message or a command e
     using notifyClosed = new NativeRpcStub<() => void>(() => {});
     const overseer = await instance.open(user.id, "owner-profile", notifyClosed);
     try {
-      const chatId = await overseer.newChat("same text", null);
+      const chatId = await overseer.newChat("same text", null, "review");
       const first = await overseer.sendChatMessage(chatId, "same text", null);
       expect(first).toEqual(expect.any(Number));
       expect(await overseer.getChatMessage(chatId, first!)).toMatchObject({
@@ -89,9 +89,9 @@ it("defers an empty chat title until its first message and preserves explicit ti
     const context = {profile: user, quickModel: {provider: "openai", model: "unused"}};
     const title = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
     impl.generateThreadTitle = title;
-    await expect(impl.newChat(client, context, "", {capsules: [{gatekeeperId: 99}]})).rejects.toThrow(
+    await expect(impl.newChat(client, context, "", "review", {capsules: [{gatekeeperId: 99}]})).rejects.toThrow(
         "Cannot send an empty chat message.");
-    const chatId = await impl.newChat(client, context, "");
+    const chatId = await impl.newChat(client, context, "", "review");
     expect(title).not.toHaveBeenCalled();
     expect(impl.nextChatSequencePeek(chatId)).toBe(0);
     expect(impl.getChatMetaOrThrow(chatId)).toMatchObject({title: "New Chat"});
@@ -101,7 +101,7 @@ it("defers an empty chat title until its first message and preserves explicit ti
     await impl.sendChatMessage(client, context, chatId, "Add tomatoes");
     expect(title).toHaveBeenCalledTimes(1);
 
-    const renamedId = await impl.newChat(client, context, "   ");
+    const renamedId = await impl.newChat(client, context, "   ", "review");
     impl.storage.chatMeta.put({...impl.getChatMetaOrThrow(renamedId), title: "My garden"});
     await impl.sendChatMessage(client, context, renamedId, "Plan flowers");
     expect(title).toHaveBeenCalledTimes(1);
@@ -114,14 +114,14 @@ it("defers an empty chat title until its first message and preserves explicit ti
         state: {type: "staged", uploadedAt: Date.now(), mimeType: "text/plain", name: "notes.txt"},
       });
       const attachmentChat = await impl.newChat(
-          client, context, "", {attachments: deferred ? undefined : [{id}]});
+          client, context, "", "review", {attachments: deferred ? undefined : [{id}]});
       if (deferred) await impl.sendChatMessage(
           client, context, attachmentChat, "", {attachments: [{id}]});
       expect(title).toHaveBeenLastCalledWith(
           attachmentChat, "[user attached 1 attachment(s)]", context.quickModel, user);
     }
 
-    const immediateId = await impl.newChat(client, context, "Plan the kitchen");
+    const immediateId = await impl.newChat(client, context, "Plan the kitchen", "review");
     expect(title).toHaveBeenLastCalledWith(
         immediateId, "Plan the kitchen", context.quickModel, user);
     await expect(impl.sendChatMessage(client, context, immediateId, "")).rejects.toThrow(
@@ -135,7 +135,7 @@ it("preserves a manual rename while the generated title is pending", async () =>
   await runInDurableObject(stub, async (instance: OverseerDurableObject) => {
     const impl = (instance as unknown as {impl: any}).impl;
     const user = {type: "user", id: "title-owner", name: "Owner"};
-    const chatId = await impl.newChat({id: {toString: () => user.id}}, {profile: user}, "");
+    const chatId = await impl.newChat({id: {toString: () => user.id}}, {profile: user}, "", "review");
     const realFetch = globalThis.fetch;
     let calls = 0;
     globalThis.fetch = (async () => {

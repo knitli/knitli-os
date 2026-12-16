@@ -31,7 +31,10 @@ import Connections from './Connections'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const overseer = { listHooks: async () => [] } as unknown as RpcStub<Overseer>
+const overseer = {
+  listHooks: async () => [],
+  subscribeToActions: async () => ({ [Symbol.dispose]: () => {} }),
+} as unknown as RpcStub<Overseer>
 const authenticatedApi = {} as RpcStub<AuthenticatedApi>
 
 const button = (label: string) =>
@@ -76,7 +79,7 @@ describe('Connections after a connection restarts the workspace', () => {
         getId: async () => 100, getTitle: async () => 'Gadget', unbind: vi.fn<() => Promise<void>>(),
         listBindings: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([binding]),
       } as unknown as RpcStub<GadgetClient>
-      const ov = { listHooks: async () => [], getGatekeeperById } as unknown as RpcStub<Overseer>
+      const ov = { listHooks: async () => [], subscribeToActions: async () => ({ [Symbol.dispose]: () => {} }), getGatekeeperById } as unknown as RpcStub<Overseer>
       return { stub, ov, removeFn, dispose, getGatekeeperById }
     }
 

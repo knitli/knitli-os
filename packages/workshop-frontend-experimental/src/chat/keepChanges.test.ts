@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ProposedChanges } from './proposedChanges'
-import { keepChangeLines, keepReason } from './keepChanges'
+import type { ActionItem, ChatItem } from './chatItems'
+import { askedActions, keepChangeLines, keepReason, keptActions } from './keepChanges'
 
 const none: ProposedChanges = { created: [], edited: [], bindings: [], updates: [], mainline: false, conflicts: [], files: {} }
-const ask = (changes: Partial<ProposedChanges>) => ({ changes: { ...none, ...changes }, sending: false, epoch: undefined })
+const ask = (changes: Partial<ProposedChanges>, actions = 0) => ({ changes: { ...none, ...changes }, actions, sending: false, epoch: undefined })
 const titles = new Map([[3, 'Tip Jar'], [20, 'Joke'], [21, 'Paul Pierce']])
 const titleOf = (id: number) => titles.get(id)
 
@@ -49,6 +50,16 @@ describe('keepChangeLines', () => {
     expect(keepChangeLines(ask({ mainline: true, conflicts: ['a.ts', 'b.ts'] }), titleOf))
       .toEqual(['Brings in changes kept elsewhere since this chat began', 'Leaves 2 files with conflicts to fix'])
   })
+
+  it('counts the actions keeping carries out, with or without code', () => {
+    expect(keepChangeLines(ask({}, 1), titleOf)).toEqual(['Carries out 1 action waiting on your OK'])
+    expect(keepChangeLines(ask({ bindings: [{ gadgetId: 3, name: 'JOKE_WRITER', target: 20 }] }, 3), titleOf))
+      .toEqual(['Connects “Tip Jar” to “Joke”', 'Carries out 3 actions waiting on your OK'])
+  })
+})
+
+it('leaves out what they make where the question lists it', () => {
+  expect(keepChangeLines(ask({ created: [{ gadgetId: 3, title: 'Tip Jar' }] }), titleOf, undefined, false)).toEqual([])
 })
 
 describe('keepReason', () => {
@@ -60,5 +71,38 @@ describe('keepReason', () => {
 
   it('has nothing to say of code alone', () => {
     expect(keepReason(ask({ edited: [3] }))).toBeUndefined()
+  })
+})
+
+describe('askedActions', () => {
+  const held = { actionId: 1, needsApproval: false }
+  const required = { actionId: 2, needsApproval: true }
+
+  it('asks about every waiting action in Review', () => {
+    expect(askedActions([held, required], false)).toEqual([held, required])
+  })
+
+  it('asks in Auto about those that need approval alone', () => {
+    expect(askedActions([held, required], true)).toEqual([required])
+  })
+
+  it('asks in Auto about all that it held back when none needs approval, so Deny refuses them', () => {
+    expect(askedActions([held], true)).toEqual([held])
+  })
+})
+
+describe('keptActions', () => {
+  const action = (actionId: number, more: Partial<ActionItem> = {}) => ({ kind: 'action', id: actionId, key: `action:${actionId}`, actionId, state: 'pending', waitsForKeep: true, kept: false, ...more }) as ActionItem
+
+  it('lists each pending action once, and one the agent waited on and was never answered, which keeping applies too', () => {
+    const edit = action(1)
+    const awaited = action(2, { waitsForKeep: false })
+    const rows: ChatItem[] = [edit, awaited, { ...edit, key: 'waiting:action:1' }]
+    expect(keptActions(rows).map(({ actionId }) => actionId)).toEqual([1, 2])
+  })
+
+  it('leaves out what was decided, a creation, which is saved on its own, and one kept already', () => {
+    const rows: ChatItem[] = [action(1, { state: 'approved' }), action(2, { state: 'denied' }), action(3, { creation: { gatekeeperId: 7 }, waitsForKeep: false }), action(4, { kept: true, waitsForKeep: false })]
+    expect(keptActions(rows)).toEqual([])
   })
 })

@@ -25,6 +25,7 @@ const WRITE = { tag: "knitli-memory.write-working", label: "Write to my working 
 const REMEMBER_ACTION = {
   title: "Remember a thing", description: "Writes one memory.", descriptionIsComplete: true,
   implementsRevert: false, actionKind: WRITE, autoApprovable: true,
+  awaitDecision: true,  // an agent's awaited action applies at once under a rule; others wait for the chat's accept
 };
 const RESTRICTED = { title: "Team memory", description: "d", containsRestrictedData: true };
 
@@ -43,9 +44,16 @@ async function withWorkspace<T>(
       id: { toString: () => USER.id },
       whoami: async () => USER,
       recordSharedWorkspaceOpen: async () => {},
+      getChatContext: async () => ({ profile: USER }),  // an automatic approval runs as the turn's user
     };
     impl.users = { idFromString: (id: string) => id, get: () => userStub };
     impl.ensureAmbientCapsules = async () => {};
+    // The caller's chat must exist (an action is blocked for a deleted chat) and be in Review mode,
+    // where a user's rule auto-approves.
+    let started = new Date();
+    impl.storage.chatMeta.put({ id: CALLER.chatId, title: "Chat", started, lastActive: started, mode: "review" });
+    // The agent turn that awaits the action: an awaited action applies at once only inside a running turn.
+    impl.storage.activeAgents.put({ chatId: CALLER.chatId, initiator: USER, initiatorUserId: USER.id } as never);
     let facet: Facet = { applied: [] };
     impl.getGatekeeperFacet = () => ({
       startSession: async (q: any) => { facet.queue = q; return new RpcTarget(); },
@@ -107,13 +115,15 @@ describe("Knitli Memory under the restricted-data latch", () => {
   // restricted observation, then queues an auto-approvable remember and lets the drain settle.
   async function rememberWithRule(latched: boolean): Promise<{ states: string[], applies: number }> {
     return await withWorkspace(async (impl, overseer) => {
-      let apply = vi.spyOn(impl, "applyPendingAction");
+      let apply = vi.spyOn(impl, "applyActionList")  // upstream's drain applies through the list path;
       await overseer.setAutoApprovedActionKind(MEMORY, WRITE);
       if (latched) await impl.authorizeObservation(MEMORY, RESTRICTED, CALLER);
       await impl.submitAction(MEMORY, 0, REMEMBER_ACTION, CALLER);
       // The drainer is single-flight, so this returns at once if submitAction's drain is running;
       // wait for any apply that drain started.
       await impl.drainAutoApprovals(MEMORY);
+      // An awaited action applies through a deferred apply of its own (ctx.waitUntil in submitAction).
+      await new Promise(resolve => setTimeout(resolve, 50));
       await Promise.allSettled(apply.mock.results.map(result => result.value));
       let states = [...impl.storage.actions.list()]
           .filter((rec: any) => rec.type === "action").map((rec: any) => rec.state);

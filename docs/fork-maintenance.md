@@ -230,9 +230,34 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-16 sync (foundation `23385a19`, 9 commits from `57040a45`)
+
+Status: **PR open on `sync/foundation-2026-12-16`.** Upstream range `57040a45..23385a19`: the
+private-resource warnings for shared workspaces (#1474, #1442, #1466), a gadget's own reads no longer
+open a connection's preview (#1409), `GatekeeperTestHost` `ctx.restore()` and a workerd test host in
+`gatekeeper-kit` (#1469, #1454), reader-only Google Calendars (#1417), and dependency bumps.
+
+- **Reconcile set (both sides changed):** `package.json`, `packages/gatekeeper-kit/README.md`,
+  `packages/gatekeeper-kit/package.json`, `packages/workshop-backend/package.json`; plus conflicts in
+  `GatekeeperModal.tsx`, `ProtectedResourceList.tsx` and `scripts/generate-worker-types.ts`.
+- **Retired: the fork's `--package` flag in `generate-worker-types.ts`.** Upstream #1454 takes package
+  directory names as positional arguments and regenerates the worker configs itself, which is what the
+  flag and the `types:generate` prefix did. The script is upstream's file again (byte-identical);
+  `package.json` keeps the fork's `types:generated` script, now `--check gatekeeper-ai-executor`, and
+  its `fork:*` scripts. This removes a recurring conflict in a script upstream is actively changing.
+- **Kept, re-applied on upstream's shape:** `ProtectedResourceList.tsx` is upstream's Private /
+  Other layout (#1442) plus the fork's one `<AlwaysOnNote>` line after it. `GatekeeperModal.tsx` keeps
+  the fork's owner-ambient block and adds upstream's `useOverseerConnectWarning` beside it (independent).
+  `gatekeeper-kit/README.md`: upstream's `./testing` row (now also lists `seedCredentials` and
+  `GatekeeperTestHost`) replaces the fork's shorter one; the three `./fork/*` rows stay.
+- **Lockfile:** `pnpm-lock.yaml` is upstream's, regenerated with `pnpm install --lockfile-only`; the
+  fork's earlier copy began with a pnpm tool-environment document upstream does not carry, which is gone.
+- **jose:** `workshop-backend` takes upstream's `^6.3.1`; the fork's `access.ts` verifier (Tier 1,
+  `packages/observability`) is untouched by it.
+
 ### 2026-12-15 sync (foundation `57040a45`, 53 commits from `2b51c198`)
 
-Status: **merged on `sync/foundation-2026-12-10`, awaiting review (PR #99).** This replaces the four
+Status: **merged (PR #99); see the 2026-12-16 sync above for what followed.** This replaces the four
 "blocked, not merged" entries of 2026-12-10..12-15, which recorded eight decisions; they are taken as
 below. Every choice was made by the sync agent in the maintainer's absence, with the smaller diff
 preferred; each is reversible and is listed so it can be redirected. Upstream has moved three

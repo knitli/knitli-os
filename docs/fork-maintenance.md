@@ -232,7 +232,7 @@ Intentional, reviewed differences from upstream. Keep this current.
 
 ### 2026-12-18 sync (foundation `19ad1723`, 5 commits from `cbd75364`)
 
-Status: **PR open on `sync/foundation-2026-12-18`.** Upstream range `cbd75364..19ad1723` (the first five commits, `23385a19..cbd75364`, merged in #101; see the 2026-12-17 entry): share
+Status: **PR open on `sync/foundation-2026-12-18`.** Upstream range `cbd75364..19ad1723` (`23385a19..cbd75364` merged in #101, see the 2026-12-17 entry); highlights across both: share
 preflight (gatekeepers describe read audiences, the kernel matches recipients, #1383), private
 (`ownerOnly`) resource warnings in solo workspaces (#1477), on-demand `renderActionCard` approval
 previews (#1462), Google Calendar's primary calendar preselected (#1439), Gemma 4 26B as the default
@@ -250,7 +250,7 @@ dictation (#1435), Workshop Next Start Page/Library rework (#1480, #1483), and
 
 ### 2026-12-17 sync (foundation `cbd75364`, 5 commits from `23385a19`)
 
-Status: **PR open.** Upstream range `23385a19..cbd75364`: share preflight, where gatekeepers describe
+Status: merged (#101). Upstream range `23385a19..cbd75364`: share preflight, where gatekeepers describe
 who can read a resource and the kernel matches recipients (#1383; `Overseer.preflightShare()`,
 `share-preflight.ts`, `GatekeeperVendorFilter.vendorIds`), on-demand `renderActionCard` approval
 previews (#1462), private (`ownerOnly`) resource warnings in solo workspaces (#1477), the Gemma 4

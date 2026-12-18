@@ -1,6 +1,6 @@
 import { haltIfAlarmsDisabled } from "@gadgets/observability/fork/alarm-guard";
 import { RpcStub } from "capnweb";
-import type { BoundHookInfo, ChatReadState, ChatTimelineHead, OutputsSubscriber, OwnBlueprintsSubscriber, UnreadStateScope, UnreadStateSubscriber, UserPreferences, UserPreferencesSubscriber, UserPreferencesUpdate, UserUnreadState, UnreadThread, UserUnreadSummary, WorkpieceId, WorkspaceHooks, WorkspaceHooksSubscriber, WorkspaceSummary, WorkspaceSummarySubscriber, WorkspaceUnreadSummary, WorkspacesSubscriber } from "@gadgets/workshop-shared/api";
+import type { BoundHookInfo, ChatReadState, ChatTimelineHead, FrequentVisit, OutputsSubscriber, OwnBlueprintsSubscriber, UnreadStateScope, UnreadStateSubscriber, UserPreferences, UserPreferencesSubscriber, UserPreferencesUpdate, UserUnreadState, UnreadThread, UserUnreadSummary, VisitTarget, WorkpieceId, WorkspaceHooks, WorkspaceHooksSubscriber, WorkspaceSummary, WorkspaceSummarySubscriber, WorkspaceUnreadSummary, WorkspacesSubscriber } from "@gadgets/workshop-shared/api";
 import type { WorkspaceListing } from "./workspace-listing.js";
 import { ADMIN_ACCESS_ERROR_CODES, ADMIN_GRANT_LIFETIME_SECONDS, FEEDBACK_REPORT_ERROR_CODES, MAX_PREFERENCES_SIZE, RECENT_THREADS_LIMIT, blueprintScreenshotUrl, createAdminAccessError, createFeedbackReportError, type AdminAccessGrant, type AdminUserView } from "@gadgets/workshop-shared/api";
 import { WorkspaceMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, RedactedAiModelConfig, ModelKind, modelKind, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountsFilter, GatekeeperVendorFilter, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, OutputSummary, ListOutputsResult, AUTH_ERROR_CODES, createAuthError, ConnectFlowStart, validateCommitEmail, NotificationSubscriber, NotificationMute, UserNotification, type DeviceSessionHandoffStart, type WebPushSubscription, ModelReasoningInfo, WebPushSubscriptionInfo, VoiceOptions, VoicePreferences } from '@gadgets/workshop-shared/api';
@@ -42,6 +42,7 @@ import {
 } from "./auth/device-session-handoff.js";
 import { addWebPushSubscription, deliverWebPush, webPushPublicKey } from "./fork/web-push.js";
 import { DIRECTORY_ACTIVITY_INTERVAL_MS, type UserDirectoryActivity } from "./user-directory.js";
+import { rankVisitScores, recordVisitScore } from "./frecency.js";
 import type { AdminViewTerms } from "./admin-access.js";
 import { openAdminUserView } from "./admin-user-view.js";
 import { UserSubscriptions } from "./user-subscriptions.js";
@@ -328,6 +329,10 @@ async function checkGatekeeperVendorFilter(
     vendorId: string,
     filter: GatekeeperVendorFilter): Promise<boolean> {
   try {
+    if (filter.vendorIds !== undefined && !filter.vendorIds.includes(vendorId)) {
+      return false;
+    }
+
     if (filter.resourceUrl) {
       let resources = await vendor.getSupportedResources();
       let matched = false;
@@ -2006,8 +2011,11 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     // Resolve the quick model (used for lightweight tasks like title generation): the user's
     // choice where it may be used (see #chosenQuickModel), else in AI Gateway mode the
     // deployment's own.
-    result.quickModel = this.#chosenQuickModel(models)?.config ??
-        models?.gateway.getQuickModelConfig();
+    let fallbackQuick = models?.gateway.getQuickModelConfig();
+    if (fallbackQuick && models?.isDisabled(fallbackQuick.model)) {
+      fallbackQuick = undefined;
+    }
+    result.quickModel = this.#chosenQuickModel(models)?.config ?? fallbackQuick;
     return result;
   }
 
@@ -2344,6 +2352,29 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     return this.#preferenceSubscribers.add(subscriber, listener => listener.updated(this.storage.preferences.get()));
   }
 
+  #isVisitTargetAlive(target: VisitTarget): boolean {
+    const workspace = this.storage.gadgets.get(target.workspaceId);
+    if (!workspace || !isFullyCreated(workspace)) return false;
+    if (target.kind === "workspace") return workspace.role !== "use";
+    return this.storage.outputs.get(`${target.workspaceId}:${target.workpieceId}`) !== undefined;
+  }
+
+  recordVisit(target: VisitTarget): void {
+    if (!this.#isVisitTargetAlive(target)) return;
+    const updated = recordVisitScore(
+      this.storage.visitScores.get(),
+      target,
+      Date.now(),
+      undefined,
+      candidate => this.#isVisitTargetAlive(candidate),
+    );
+    if (updated) this.storage.visitScores.put(updated);
+  }
+
+  listFrequentVisits(limit?: number): FrequentVisit[] {
+    return rankVisitScores(this.storage.visitScores.get(), Date.now(), target => this.#isVisitTargetAlive(target), limit);
+  }
+
   #readOutputs(records: Iterable<WorkspaceOutputEntry & {workspaceId: string}> = this.storage.outputs.list()): OutputSummary[] {
     let result: OutputSummary[] = [];
     for (let output of records) {
@@ -2634,10 +2665,12 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
     let promises: Promise<GatekeeperVendorInfo | null>[] = [];
 
-    for (let [id, vendor] of this.vendors) {
-      if (disabledGatekeeperSet.has(id)) {
-        continue;  // Whole gatekeeper disabled by admin.
-      }
+    let ids = filter.vendorIds !== undefined
+        ? new Set(filter.vendorIds)
+        : this.vendors.keys();
+    for (let id of ids) {
+      let vendor = this.vendors.get(id);
+      if (!vendor || disabledGatekeeperSet.has(id)) continue;
       promises.push((async () => {
         if (filter && !(await checkGatekeeperVendorFilter(vendor, id, filter))) {
           return null;

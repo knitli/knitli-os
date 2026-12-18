@@ -230,9 +230,27 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-18 sync (foundation `19ad1723`, 10 commits from `23385a19`)
+
+Status: **PR open on `sync/foundation-2026-12-18`.** Upstream range `23385a19..19ad1723`: share
+preflight (gatekeepers describe read audiences, the kernel matches recipients, #1383), private
+(`ownerOnly`) resource warnings in solo workspaces (#1477), on-demand `renderActionCard` approval
+previews (#1462), Google Calendar's primary calendar preselected (#1439), Gemma 4 26B as the default
+AI Gateway quick model (#1472), the Share button disabled for unkept draft gadgets (#1496), composer
+dictation (#1435), Workshop Next Start Page/Library rework (#1480, #1483), and
+`--silent=passed-only` for `vitestTask` (#1491).
+
+- **Reconcile set (both sides changed):** 22 files, all but one auto-merged. Only
+  `integration-tests/__tests__/google-drive-sharing.test.ts` conflicted: the imports now carry both
+  upstream's `DriveSharing` type and the fork's `enableBoundGatekeeperResources` (the existing
+  one-line fork seam, kept). The fork's `fixtures.ts` preflight stubs and every other Tier-2 seam
+  merged unchanged; `--verify` (survivors, uncached typecheck, merge audit) is clean.
+- **Nothing retired or newly diverged.** No inventory entry overlaps the upstream changes: upstream
+  #1383's `preflightShare` is the kernel's own, not a fork port.
+
 ### 2026-12-16 sync (foundation `23385a19`, 9 commits from `57040a45`)
 
-Status: **PR open on `sync/foundation-2026-12-16`.** Upstream range `57040a45..23385a19`: the
+Status: merged (#100). Upstream range `57040a45..23385a19`: the
 private-resource warnings for shared workspaces (#1474, #1442, #1466), a gadget's own reads no longer
 open a connection's preview (#1409), `GatekeeperTestHost` `ctx.restore()` and a workerd test host in
 `gatekeeper-kit` (#1469, #1454), reader-only Google Calendars (#1417), and dependency bumps.

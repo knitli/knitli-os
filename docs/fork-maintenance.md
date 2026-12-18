@@ -251,6 +251,30 @@ dictation (#1435), Workshop Next Start Page/Library rework (#1480, #1483), and
 ### 2026-12-16 sync (foundation `23385a19`, 9 commits from `57040a45`)
 
 Status: merged (#100). Upstream range `57040a45..23385a19`: the
+### 2026-12-17 sync (foundation `cbd75364`, 5 commits from `23385a19`)
+
+Status: **PR open.** Upstream range `23385a19..cbd75364`: share preflight, where gatekeepers describe
+who can read a resource and the kernel matches recipients (#1383; `Overseer.preflightShare()`,
+`share-preflight.ts`, `GatekeeperVendorFilter.vendorIds`), on-demand `renderActionCard` approval
+previews (#1462), private (`ownerOnly`) resource warnings in solo workspaces (#1477), the Gemma 4
+quick-model default (#1472) and `--silent=passed-only` for the vitest tasks (#1491).
+
+- **Reconcile set (both sides changed):** `gatekeeper-github/src/github.ts`, `gatekeeper-google/src/google.ts`,
+  `gatekeeper-linear/src/linear.ts`, `gatekeeper-kit/{README.md,package.json}`, `workshop-backend/src/{ai-models,overseer,sharing,user}.ts`,
+  `workshop-shared/src/{api,gatekeeper}.ts`, `workshop-frontend/{package.json,src/ChatInterface.tsx}`,
+  `integration-tests` fixtures and tests, `pnpm-lock.yaml`. All auto-merged and keep only their
+  recorded fork lines; the one conflict was `integration-tests/__tests__/google-drive-sharing.test.ts`
+  (an import line: upstream's `DriveSharing` type import beside the fork's `enableBoundGatekeeperResources`).
+- **No new seams.** `preflightShare()` reads the owner's vendor list through `listGatekeeperVendors()`,
+  so the fork's opt-in resource model applies unchanged, and it reuses `sharedGrantFields()` (upstream
+  made `#sharedGrantFields` public; the fork's `addCollaborator()` policy call still follows it).
+  `renderActionCard()` is read-only and rechecks `containsRestrictedData` after the gatekeeper call.
+  Neither adds an `alarm()` handler, Durable Object class, migration or `reviewedSurvivors` ack.
+- **Checks (Node 24.22, pnpm 12.26):** `pnpm fork:sync --verify` exits 0 (106/106 typechecks, audit clean).
+
+### 2026-12-16 sync (foundation `23385a19`, 9 commits from `57040a45`)
+
+Status: **merged (PR #100).** Upstream range `57040a45..23385a19`: the
 private-resource warnings for shared workspaces (#1474, #1442, #1466), a gadget's own reads no longer
 open a connection's preview (#1409), `GatekeeperTestHost` `ctx.restore()` and a workerd test host in
 `gatekeeper-kit` (#1469, #1454), reader-only Google Calendars (#1417), and dependency bumps.

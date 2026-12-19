@@ -250,7 +250,7 @@ it("UserDurableObject.describeResourceAccessFor resolves concrete URLs, checks a
       getSupportedResources: async () => [catchAll, docResource, mailResource],
       describeResourceAccess,
     };
-    let adminConfigRaw: string | null = null;
+    let adminConfigRaw: string | null = JSON.stringify({ enabledResourceTypeIds: { test: ["any", "doc", "mail"] } }); // fork: resources are opt-in
     (user as unknown as { env: { BLUEPRINTS: { get: () => Promise<string | null> } } }).env = {
       ...(user as unknown as { env: Record<string, unknown> }).env,
       BLUEPRINTS: { get: async () => adminConfigRaw },

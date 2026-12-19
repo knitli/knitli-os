@@ -18872,6 +18872,7 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
 }
 
 // Fork: browser calls renew the client-activity lease (src/fork/idle-lease.ts).
+renewOnClientCalls(OverseerClientInterface);
 
 // Restricted capability for "use" sessions: a "use" collaborator's, or anyone's from
 // AuthenticatedApi.openGadget(), the owner's included. It implements the full `Overseer`

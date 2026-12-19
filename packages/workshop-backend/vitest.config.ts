@@ -103,6 +103,8 @@ export default defineConfig({
         // Where a blueprint's content is published to and read back from, and where the images
         // of feedback reports are kept.
         r2Buckets: ['BLUEPRINT_CONTENT', 'FEEDBACK_IMAGES'],
+        // Where a workspace puts its url ids, and its gadgets', as it opens and as they are made.
+        kvNamespaces: ['URL_IDS'],
         durableObjects: {
           TEST_VOICE: { className: 'VoiceSession', useSQLite: true },
           TEST_OVERSEER: { className: 'OverseerDurableObject', useSQLite: true },

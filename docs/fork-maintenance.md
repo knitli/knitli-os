@@ -263,6 +263,10 @@ delete-chat wording (#1508), gadget icons (#1443) and **gadgets with their own U
 - **Boundary.** `reviewedSurvivors`: sixteen acks that no longer matched anything are retired;
   three are added (one each in `GadgetEditor.tsx`, `overseer.ts` and `ChatInterface.tsx`), each upstream's own lines in a
   file the fork holds, flagged only because upstream removed the name elsewhere.
+- **Fork seams in upstream tests.** `__tests__/preflight-share.test.ts` (new upstream, #1475) starts
+  with `enabledResourceTypeIds: { test: ["any", "doc", "mail"] }` so its resources are on under the
+  fork's opt-in policy (one line, as in the integration tests' `enableBoundGatekeeperResources`).
+  `overseer.ts`: the `renewOnClientCalls(OverseerClientInterface);` line the merge had dropped is back.
 - **Nothing newly diverged.** No inventory entry overlaps the upstream changes: upstream #1383's
   `preflightShare` is the kernel's own, not a fork port.
 - **Environment note.** In this container `pnpm lint` reaches `types:check` and then stops on

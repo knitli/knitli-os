@@ -107,6 +107,8 @@ export async function openFakeOverseer(
       ensureObserver: async () => {},
       recordGadgetAnalytics: () => {},
       wrapUserDo: (stub: unknown) => stub,
+      // A fresh stub to the owner's User DO, through `users` as `impl` may replace it.
+      ownerUserDo() { return this.users.get(this.users.idFromString(ownerId)); },
       // What open() consults for a non-owner's access: the permission-graph lookup and (for
       // "build") observer verification in one. The sharing manager is reached to redeem a share
       // key, which these tests never pass, and to re-read access before recording the open.
@@ -135,7 +137,7 @@ export async function openFakeOverseer(
       ctx: { id: { toString: () => "workspace-id" }, exports: opts.exports ?? {} },
       users: {
         idFromString: (id: string) => id,
-        get: () => ({
+        get: (_id: string) => ({
           id: { toString: () => userId },
           whoami: async () => ({ id: "profile-id", name: "Test User" }),
           recordSharedWorkspaceOpen: async () => {},

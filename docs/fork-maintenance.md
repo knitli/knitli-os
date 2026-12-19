@@ -230,9 +230,53 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-18/19 sync (foundation `f224c8cb`, 13 commits from `cbd75364`)
+
+Status: **PR open (#102, branch `claude/keen-shannon-7jab4k` updated in place).** Upstream range
+`cbd75364..f224c8cb` (`23385a19..cbd75364` merged in #101, see the 2026-12-17 entry): Google
+Calendar's primary calendar preselected (#1439), composer dictation (#1435), the Share button
+disabled for unkept draft gadgets (#1496), Workshop Next Start Page/Library/Automations rework
+(#1480, #1483), a retry for observer checks a deploy cut off (#1412, `isUnansweredDoCall`), share
+preflight in the UI (#1484, #1485) and the backend (#1475), Workshop Next inline AI replies (#1500),
+delete-chat wording (#1508), gadget icons (#1443) and **gadgets with their own URLs** (#1367:
+`urlId`, the `URL_IDS` KV namespace, `openGadget()`, `isUrlId()`).
+
+- **Reconcile set and resolutions (12 conflicts, kernel and frontend):**
+  - `overseer.ts`: `open()` takes upstream's `named` parameter, URL-id checks and `gadgetUrlId`
+    scoping, and keeps the fork's idle-lease lines. `UseOverseerInterface` is upstream's new
+    constructor `(impl, profileId, userId, isOwner, notifyClosed, access, onlyGadget)` with the
+    fork's `notifyClosed(reason?: "idle")` and idle watch kept beside upstream's `#listed`; the
+    session is still `ownedByClient(...)` wrapped. `UseGadgetClientInterface` passes upstream's
+    `joinedAs` to `getGadgetFacet()` with the fork's `clientActivityOf(this)`.
+  - **`fork/collaborator-open.ts` follows upstream's open bookkeeping:** the owner's profile is read
+    through `retryOnDoReset(() => impl.ownerUserDo().whoami())` and the listing is recorded through
+    a fresh `impl.users.get(clientUser.id)` stub (upstream #1412), so the `owner` argument is gone.
+  - `useWorkspaceOpen.ts`: upstream's `target` (workspace or linked gadget) and share-key retention,
+    with the fork's `observeDoResets()` wrapper around whichever of `openGadget()` /
+    `openWorkspace()` opened, plus the heartbeat. `useWorkspaceOpen.test.tsx` fork cases take
+    `target: { workspace: ... }`.
+  - `GatekeeperModal.tsx`: the fork's owner-ambient block and upstream's resource preview/matching
+    are independent and both stay. `api.ts`: `SESSION_IDLE_CLOSE_CODE` and upstream's `isUrlId()`.
+    `cloudflare.config.ts`: `URL_IDS` joins `kvPreviewIds` beside the fork's `assetsDirectory`.
+    Imports in `agent.ts`, `server.ts`, `user.ts`, `user-storage.ts`, `fixtures.ts` and
+    `do-retry.test.ts` are unions of both sides.
+- **Boundary.** `reviewedSurvivors`: sixteen acks that no longer matched anything are retired;
+  three are added (one each in `GadgetEditor.tsx`, `overseer.ts` and `ChatInterface.tsx`), each upstream's own lines in a
+  file the fork holds, flagged only because upstream removed the name elsewhere.
+- **Fork seams in upstream tests.** `__tests__/preflight-share.test.ts` (new upstream, #1475) starts
+  with `enabledResourceTypeIds: { test: ["any", "doc", "mail"] }` so its resources are on under the
+  fork's opt-in policy (one line, as in the integration tests' `enableBoundGatekeeperResources`).
+  `overseer.ts`: the `renewOnClientCalls(OverseerClientInterface);` line the merge had dropped is back.
+- **Nothing newly diverged.** No inventory entry overlaps the upstream changes: upstream #1383's
+  `preflightShare` is the kernel's own, not a fork port.
+- **Environment note.** In this container `pnpm lint` reaches `types:check` and then stops on
+  `✗ Failed to spawn process ... Exec format error` for `gatekeeper-scheduler`'s
+  `pnpm run typecheck:app` task; `pnpm fork:sync --verify` runs that typecheck and passes, and
+  the script run directly passes.
+
 ### 2026-12-17 sync (foundation `cbd75364`, 5 commits from `23385a19`)
 
-Status: **PR open.** Upstream range `23385a19..cbd75364`: share preflight, where gatekeepers describe
+Status: merged (#101). Upstream range `23385a19..cbd75364`: share preflight, where gatekeepers describe
 who can read a resource and the kernel matches recipients (#1383; `Overseer.preflightShare()`,
 `share-preflight.ts`, `GatekeeperVendorFilter.vendorIds`), on-demand `renderActionCard` approval
 previews (#1462), private (`ownerOnly`) resource warnings in solo workspaces (#1477), the Gemma 4

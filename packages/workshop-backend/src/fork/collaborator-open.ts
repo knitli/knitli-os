@@ -6,23 +6,22 @@
 import type { CollaboratorRole } from "@gadgets/workshop-shared/api";
 import type { OverseerImplHost as OverseerImpl } from "../overseer";
 import type { SharingManager } from "../sharing";
+import { retryOnDoReset } from "../do-retry";
 import { runAuthorizedCollaboratorBookkeeping } from "./collaborator-bookkeeping";
 
-/** The owner's user DO, as the open reads it, or the collaborator's own user DO. */
+/** The collaborator's own user DO, as the open reads it. */
 type UserStub = ReturnType<OverseerImpl["wrapUserDo"]>;
 
 /**
  * Lists the gadget on a collaborator's home page and catches them up, rechecking their access
  * around each remote call (see runAuthorizedCollaboratorBookkeeping).
  * @param args.impl the overseer implementation that owns the workspace state read here.
- * @param args.owner the owner's user DO, asked for the owner's profile.
  * @param args.clientUser the collaborator's user DO, which records the listing.
  * @param args.sharing the workspace's sharing manager, as the open read it.
  * @param args.profileId the collaborator's profile id; @param args.userId their user id.
  */
-export function openCollaboratorBookkeeping({ impl, owner, clientUser, sharing, profileId, userId }: {
+export function openCollaboratorBookkeeping({ impl, clientUser, sharing, profileId, userId }: {
   impl: OverseerImpl;
-  owner: UserStub;
   clientUser: UserStub;
   sharing: SharingManager;
   profileId: string;
@@ -39,7 +38,7 @@ export function openCollaboratorBookkeeping({ impl, owner, clientUser, sharing, 
     (recorded === null ? sharing.getEffectiveAccess(profileId) !== undefined
       : sharing.getEffectiveAccess(profileId)?.role === recorded);
   return runAuthorizedCollaboratorBookkeeping({
-    resolveOwnerProfile: () => owner.whoami(),
+    resolveOwnerProfile: () => retryOnDoReset(() => impl.ownerUserDo().whoami(), impl.logger),
     isAuthorized: admitted,
     recordSharedWorkspaceOpen: async (ownerProfile) => {
       // Initial admission skips earlier alerts. Carry the timeline boundaries in this existing
@@ -80,8 +79,9 @@ export function openCollaboratorBookkeeping({ impl, owner, clientUser, sharing, 
       const seed = current !== "build" ? null :
         notificationBaselines?.filter(({ chatId }) => impl.storage.chatMeta.get(chatId)) ?? null;
       recorded = current;
-      await clientUser.recordSharedWorkspaceOpen(gadgetId, impl.storage.title.get(), ownerProfile,
-        current, seed, impl.storage.listingRev.get());
+      // Through a stub of its own: one a reset broke during admission would fail this write.
+      await impl.users.get(clientUser.id).recordSharedWorkspaceOpen(gadgetId, impl.storage.title.get(),
+        ownerProfile, current, seed, impl.storage.listingRev.get());
       seeded = seed !== null;
     },
     // Upstream's resync, then its late-role requeue: the User DO applies a journaled change to the

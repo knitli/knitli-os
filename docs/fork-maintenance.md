@@ -267,6 +267,13 @@ delete-chat wording (#1508), gadget icons (#1443) and **gadgets with their own U
   with `enabledResourceTypeIds: { test: ["any", "doc", "mail"] }` so its resources are on under the
   fork's opt-in policy (one line, as in the integration tests' `enableBoundGatekeeperResources`).
   `overseer.ts`: the `renewOnClientCalls(OverseerClientInterface);` line the merge had dropped is back.
+- **Revocation restart no longer strands journaled listing updates (CI red since #99).** The fork's
+  input-gate `scheduleRevocationRestart()` shuts the gate before the abort, so the user-DO sends upstream's
+  100 ms window lets through cannot land; the pass that tried them had also pushed the overseer's alarm
+  30 s out (`#userUpdatesRetryAt`). A revoked collaborator's Outputs kept the gadget for ~30 s until the
+  restarted instance's alarm fired, failing `workshop-sharing.test.ts` ("revoking one gadget ...")
+  in CI. The restart callback now resets that retry time and re-arms the alarm (+1 s) before the abort.
+
 - **Nothing newly diverged.** No inventory entry overlaps the upstream changes: upstream #1383's
   `preflightShare` is the kernel's own, not a fork port.
 - **Environment note.** In this container `pnpm lint` reaches `types:check` and then stops on

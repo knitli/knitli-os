@@ -10187,8 +10187,15 @@ class OverseerImpl implements AgentHooks {
     this.#revocationRestartScheduled = true;
     // The storage flush inside scheduleAccessRestart needs an input event to complete, so it must
     // run inside the callback (exempt from the gate it holds), never before the gate closes.
-    let restart = () => this.scheduleAccessRestart(
-        reason ?? "Gadget restarted to revoke access for a removed collaborator.");
+    let restart = async () => {
+      // With the gate shut no user-DO send can land before the abort, yet the pass that tried
+      // them has pushed the alarm out by its failure backoff: bring it back, so the journaled
+      // updates are sent by the restarted instance at once rather than half a minute later.
+      this.#userUpdatesRetryAt = 0;
+      this.#updateAlarm();
+      await this.scheduleAccessRestart(
+          reason ?? "Gadget restarted to revoke access for a removed collaborator.");
+    };
     this.ctx.waitUntil(blockNewInputs ? this.ctx.blockConcurrencyWhile(restart) : restart());
   }
 

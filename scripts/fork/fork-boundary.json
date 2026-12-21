@@ -611,84 +611,19 @@
   ],
   "reviewedSurvivors": [
     {
-      "token": "REPO_GADGET_REQUIREMENT",
-      "path": "packages/workshop-backend/__tests__/admin-workspace-view.test.ts",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+      "token": "atParam",
+      "path": "packages/workshop-frontend/src/GadgetEditor.tsx",
+      "reason": "Upstream's own use: this file has the same occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
     },
     {
-      "token": "actionTag",
-      "path": "packages/workshop-backend/__tests__/fixtures.ts",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "canReadTelemetry",
-      "path": "packages/gatekeeper-cloudflare/src/cloudflare.ts",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "handleConnectionCreated",
-      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "pendingTitles",
-      "path": "packages/integration-tests/__tests__/github-hooks.test.ts",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "replaceUrlWithCapsule",
-      "path": "packages/workshop-frontend/src/features/chat/composer/useComposerResources.ts",
-      "reason": "Upstream's own use: this file has the same 2 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "PROMPT_CHANGED_MESSAGE",
-      "path": "packages/workshop-frontend/src/features/chat/composer/useComposerResources.ts",
-      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "autoApproveTarget",
-      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
-      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "connectionAcceptRef",
-      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
-      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "isEditing",
-      "path": "packages/workshop-frontend/src/SettingsPage.tsx",
-      "reason": "Upstream's own use: this file has the same 6 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "listChatChangesSince",
+      "token": "ownerDo",
       "path": "packages/workshop-backend/src/overseer.ts",
-      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
+      "reason": "Upstream's own use: this file has the same occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
     },
     {
-      "token": "resourcesForAccount",
-      "path": "packages/workshop-frontend/src/GatekeeperModal.tsx",
-      "reason": "Upstream's own use: this file has the same 3 occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
-    },
-    {
-      "token": "GLM_FLASH",
-      "path": "packages/workshop-backend/__tests__/knitli-chat-effort.test.ts",
-      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
-    },
-    {
-      "token": "GLM_FLASH",
-      "path": "packages/workshop-backend/__tests__/knitli-chat-prompt.test.ts",
-      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
-    },
-    {
-      "token": "GLM_FLASH",
-      "path": "packages/workshop-backend/__tests__/knitli-reasoning-levels.test.ts",
-      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
-    },
-    {
-      "token": "GLM_FLASH",
-      "path": "packages/workshop-backend/__tests__/knitli-turn-start.test.ts",
-      "reason": "A constant local to this fork test, naming a Workers AI model id. Upstream's catalog dropped the old id (pi 1.10, #1431); the test follows the new id and keeps its own name for it."
+      "token": "pendingOwnerOnlyRequest",
+      "path": "packages/workshop-frontend/src/ChatInterface.tsx",
+      "reason": "Upstream's own use: this file has the same occurrences as upstream's copy; the name was removed or narrowed elsewhere upstream, not here."
     }
   ]
 }

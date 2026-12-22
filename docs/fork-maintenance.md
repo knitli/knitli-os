@@ -230,6 +230,20 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-22 sync (foundation `d66b51e9`, 4 commits from `f224c8cb`)
+
+Status: PR open (see the PR for state). Upstream range `f224c8cb..d66b51e9`: `SpawnedAgent.stop()`
+(#1511, `stopSpawnedAgent()`, `cancelAgent(chatId, {reason})`), capsule titles shown to the title
+generators (#1510, `substituteCapsules()`), the full recommended URL in the blueprint connection dialog
+(#1519) and Workshop Next fixes (#1514).
+
+- **Reconcile set:** `agent.ts`, `overseer.ts`, `BlueprintLandingPage.test.tsx` (auto-merged). One
+  conflict, `overseer.ts` `newChat()`: upstream inlined the title message; the fork's
+  `#titlePreparedChat()` helper (also used by `sendChatMessage()`) now takes `capsules` and applies
+  `substituteCapsules()` itself, so both paths get #1510's behavior and the call site stays one line.
+- No new seams, `alarm()` handlers, classes, migrations or `reviewedSurvivors` acks.
+- **Environment note:** this container has Node 22 and no `mise`; checks ran on Node 22.
+
 ### 2026-12-18/19 sync (foundation `f224c8cb`, 13 commits from `cbd75364`)
 
 Status: **PR open (#102, branch `claude/keen-shannon-7jab4k` updated in place).** Upstream range

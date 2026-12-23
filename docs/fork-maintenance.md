@@ -230,6 +230,22 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-23 sync (foundation `4ce64421`, 2 commits from `d66b51e9`)
+
+Status: PR open (see the PR for state). Upstream range `d66b51e9..4ce64421`: the configurator UI's
+`MultiAutocomplete` control and viewport-aware dropdowns (#1420, `updateViewport(..., visibleTop?)`
+in `workshop-shared/src/gatekeeper.ts`) and Slack picker lists loaded once per picker with Workers
+Logs enabled (#1229).
+
+- **Reconcile set:** `workshop-shared/src/gatekeeper.ts` and `scripts/release/testdata/golden-manifest.json`,
+  both auto-merged with no fork lines in the hunks (the `attestAudience` seam is elsewhere in the file).
+- No conflicts, new seams, `alarm()` handlers, classes, migrations, boundary changes or `reviewedSurvivors` acks;
+  no inventory entry overlaps the change. No simplification was available this run.
+- **Environment note:** Node 22, no `mise`. `pnpm lint` stops at `gatekeeper-scheduler`'s
+  `typecheck:app` (`Exec format error`, see the 2026-12-18 entry); `configurator-ui`'s `prefill.test.ts`
+  fails here only because Node 22 lacks `URLPattern` (untouched by this sync), and its browser tests
+  need a Chromium build the container lacks.
+
 ### 2026-12-22 sync (foundation `d66b51e9`, 4 commits from `f224c8cb`)
 
 Status: PR open (see the PR for state). Upstream range `f224c8cb..d66b51e9`: `SpawnedAgent.stop()`

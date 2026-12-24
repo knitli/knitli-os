@@ -230,12 +230,22 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
-### 2026-12-23 sync (foundation `4ce64421`, 2 commits from `d66b51e9`)
+### 2026-12-23 sync (foundation `e6d76b88`, 4 commits from `d66b51e9`)
 
-Status: PR open (see the PR for state). Upstream range `d66b51e9..4ce64421`: the configurator UI's
+Status: PR open (see the PR for state). Upstream range `d66b51e9..e6d76b88`: the configurator UI's
 `MultiAutocomplete` control and viewport-aware dropdowns (#1420, `updateViewport(..., visibleTop?)`
 in `workshop-shared/src/gatekeeper.ts`) and Slack picker lists loaded once per picker with Workers
-Logs enabled (#1229).
+Logs enabled (#1229); a gadget's snapshots run in one dynamic worker (#1476, `overseer.ts`); Clef 2
+decision model and image classification (#1542, `ai-models.ts`, `workshop-shared/src/api.ts`, pi 1.11.0).
+The second run of the day merged the last two into the open sync branch.
+
+- **Second merge (#1476, #1542):** conflicts in `workshop-backend/package.json` (kept our `@e965/xlsx`,
+  took pi 1.11.0), `ai-models.ts` imports (upstream's `imageMimeTypeOf` plus our `resolveThinkingLevelMap`
+  seam, both kept) and `pnpm-lock.yaml` (took upstream's, re-ran `pnpm install`). `overseer.ts` and `api.ts`
+  auto-merged. No new seams, divergences or simplifications.
+- **Environment note (second run):** Node 24 via `/opt/node24`; `pdf-renderer` hit the idle watchdog and the
+  kill cascaded to `bundled-blueprints` and both frontends (exit 137), and `configurator-ui` needs a Chromium
+  build the container lacks. `workshop-backend`, `integration-tests` and `workshop-shared` pass.
 
 - **Reconcile set:** `workshop-shared/src/gatekeeper.ts` and `scripts/release/testdata/golden-manifest.json`,
   both auto-merged with no fork lines in the hunks (the `attestAudience` seam is elsewhere in the file).

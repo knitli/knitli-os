@@ -230,6 +230,32 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2026-12-25 sync (foundation `f3483298`, 2 commits from `e6d76b88`)
+
+Status: PR open (see the PR for state). Upstream range `e6d76b88..f3483298`: `gatekeeper-kit`
+connect-completion and preview-callback helpers (#1457: `connect-completion.ts`, `handleOAuthCallback()`,
+adopted by pagerduty and gitlab) and disposal of a hook's stored callback after each firing (#1530,
+`overseer.ts`).
+
+- **Reconcile set:** `overseer.ts`, `overseer-hooks.test.ts`, `gitlab.ts`, `gatekeeper-kit/{README.md,package.json}`
+  auto-merged. Conflicts: `credential-stage.ts` and `pagerduty.ts`.
+- **`credential-stage.ts` (Tier 2, undocumented until now):** the fork keeps a per-stage index so concurrent
+  reconnect stages coexist; upstream still holds one stage and only narrowed its `kv` parameters to
+  `Pick<KvMutable, ...>`. The fork's file is kept whole, since its readers also prune and migrate (`put`/`delete`),
+  and upstream's new `connect-completion.ts` has two lines changed to match (`kv: KvMutable` in the stage and
+  commit options, import trimmed). Drop all of it if upstream adopts concurrent stages.
+- **`pagerduty.ts`:** upstream's `completeOAuthAttempt()`/`commitOAuthReconnect()` are adopted. The `/oauth`
+  callback route keeps the fork's hand-written body instead of upstream's `handleOAuthCallback()`, because the
+  connect-initiator guard must run before the nonce is consumed and `connect-initiator-enforced.test.ts`
+  requires `refuseForeignBrowser()` above a literal `stub.acceptAuthCode(`. The initiator seams (`setCallback`,
+  `prepareReconnect`, `initiatorMatches`, `alarm` kill switch) are re-applied unchanged. Revisit if the kit's
+  `handleOAuthCallback` gains a pre-consume hook (then delete our block).
+- No new `alarm()` handlers, classes, migrations, boundary changes or `reviewedSurvivors` acks.
+- **Environment note:** Node 24 via `/opt/node24`, no `mise`. `pnpm lint` stops at `gatekeeper-scheduler`'s
+  `typecheck:app` (`Exec format error`); `gatekeeper-kit`'s `connect-form-browser` needs a Chromium build the
+  container lacks. `fork:sync --verify` (106/106), kit (35/36 files), pagerduty, gitlab and the
+  `overseer-hooks` backend tests pass.
+
 ### 2026-12-23 sync (foundation `e6d76b88`, 4 commits from `d66b51e9`)
 
 Status: PR open (see the PR for state). Upstream range `d66b51e9..e6d76b88`: the configurator UI's

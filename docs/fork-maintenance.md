@@ -232,7 +232,7 @@ Intentional, reviewed differences from upstream. Keep this current.
 
 ### 2026-12-25 sync (foundation `f3483298`, 2 commits from `e6d76b88`)
 
-Status: PR open (see the PR for state). Upstream range `e6d76b88..f3483298`: `gatekeeper-kit`
+Status: merged (#105). Upstream range `e6d76b88..f3483298`: `gatekeeper-kit`
 connect-completion and preview-callback helpers (#1457: `connect-completion.ts`, `handleOAuthCallback()`,
 adopted by pagerduty and gitlab) and disposal of a hook's stored callback after each firing (#1530,
 `overseer.ts`).
@@ -258,7 +258,7 @@ adopted by pagerduty and gitlab) and disposal of a hook's stored callback after 
 
 ### 2026-12-23 sync (foundation `e6d76b88`, 4 commits from `d66b51e9`)
 
-Status: PR open (see the PR for state). Upstream range `d66b51e9..e6d76b88`: the configurator UI's
+Status: merged (#104). Upstream range `d66b51e9..e6d76b88`: the configurator UI's
 `MultiAutocomplete` control and viewport-aware dropdowns (#1420, `updateViewport(..., visibleTop?)`
 in `workshop-shared/src/gatekeeper.ts`) and Slack picker lists loaded once per picker with Workers
 Logs enabled (#1229); a gadget's snapshots run in one dynamic worker (#1476, `overseer.ts`); Clef 2
@@ -284,7 +284,7 @@ The second run of the day merged the last two into the open sync branch.
 
 ### 2026-12-22 sync (foundation `d66b51e9`, 4 commits from `f224c8cb`)
 
-Status: PR open (see the PR for state). Upstream range `f224c8cb..d66b51e9`: `SpawnedAgent.stop()`
+Status: merged (#103). Upstream range `f224c8cb..d66b51e9`: `SpawnedAgent.stop()`
 (#1511, `stopSpawnedAgent()`, `cancelAgent(chatId, {reason})`), capsule titles shown to the title
 generators (#1510, `substituteCapsules()`), the full recommended URL in the blueprint connection dialog
 (#1519) and Workshop Next fixes (#1514).
@@ -298,7 +298,7 @@ generators (#1510, `substituteCapsules()`), the full recommended URL in the blue
 
 ### 2026-12-18/19 sync (foundation `f224c8cb`, 13 commits from `cbd75364`)
 
-Status: **PR open (#102, branch `claude/keen-shannon-7jab4k` updated in place).** Upstream range
+Status: **merged (#102).** Upstream range
 `cbd75364..f224c8cb` (`23385a19..cbd75364` merged in #101, see the 2026-12-17 entry): Google
 Calendar's primary calendar preselected (#1439), composer dictation (#1435), the Share button
 disabled for unkept draft gadgets (#1496), Workshop Next Start Page/Library/Automations rework

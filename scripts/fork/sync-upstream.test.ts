@@ -10,6 +10,8 @@ import {
   applyMergePolicy,
   attributeRemoval,
   auditCommand,
+  ensureFoundationRemote,
+  FOUNDATION_URL,
   findSurvivors,
   findTier1References,
   forkTouchedFiles,
@@ -273,6 +275,20 @@ test("verify context previews against upstream and refuses without one", () => {
       assert.equal(resolveVerifyContext("main"), null);
       assert.throws(() => resolveVerifyContext(), /no upstream ref/);
     });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("ensureFoundationRemote adds the missing remote once and leaves an existing one alone", () => {
+  const dir = scratchRepo();
+  const url = () => execFileSync("git", ["-C", dir, "remote", "get-url", "foundation"], { encoding: "utf8" }).trim();
+  try {
+    inRepo(dir, () => {
+      assert.equal(ensureFoundationRemote(), true);
+      assert.equal(url(), FOUNDATION_URL);
+      execFileSync("git", ["remote", "set-url", "foundation", "/elsewhere"]);
+      assert.equal(ensureFoundationRemote(), false);
+    });
+    assert.equal(url(), "/elsewhere");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

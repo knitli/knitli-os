@@ -1,6 +1,10 @@
 {
   "forkOwned": [
     {
+      "path": "packages/gatekeeper-confluence/__tests__/fork/",
+      "reason": "Fork test helpers for upstream's confluence tests; pin-clock.ts pins the clock so year-less date labels survive the year rollover."
+    },
+    {
       "path": "packages/gatekeeper-kit/__tests__/workerd/credential-mutation.test.ts",
       "reason": "Exact new test path for the credential mutation transaction hook; the source and existing tests stay upstream-audited."
     },

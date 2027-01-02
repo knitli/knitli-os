@@ -64,6 +64,16 @@ export function unmergedPaths(): string[] {
   return git(["diff", "--name-only", "--diff-filter=U"]).split("\n").filter(Boolean).toSorted();
 }
 
+/** Upstream's public URL, used to create the `foundation` remote when a fresh clone lacks it. */
+export const FOUNDATION_URL = "https://github.com/cloudflare/cloudflare-os";
+
+/** Adds the `foundation` remote if it is missing (fresh containers and CI clones have only `origin`). */
+export function ensureFoundationRemote(): boolean {
+  if (gitOrNull(["remote", "get-url", "foundation"]) !== null) return false;
+  git(["remote", "add", "foundation", FOUNDATION_URL]);
+  return true;
+}
+
 /**
  * Fetch-upstream, shallow-clone, and clean-tree gates for starting a sync. Returns the tip and
  * merge base, or null when there is nothing to sync. An explicit `--upstream` skips the fetch.
@@ -74,6 +84,7 @@ export function preflightStart(explicitUpstream?: string): { tip: string; base: 
     tip = authoritativeUpstreamRef(explicitUpstream) ?? explicitUpstream;
   } else {
     try {
+      ensureFoundationRemote();
       git(["fetch", "foundation", "main"]);
     } catch {
       throw new UsageError("cannot fetch foundation main. Fetch it manually, or pass --upstream <ref>.");

@@ -237,7 +237,10 @@ adds the `foundation` remote (`https://github.com/cloudflare/cloudflare-os`) whe
 container lacks it (`ensureFoundationRemote()` in `scripts/fork/sync-upstream.ts`, Tier 1), so the scheduled
 run no longer fails at its first fetch. Future cost removed: a manual remote setup at the start of every
 fresh-container sync. No divergence changed; audit, `--verify` (106/106) and the survivor acks were
-re-checked and are clean. Not retired: `rejectIfConnectionRemoved()` (still unproven dead) and the Microsoft
+re-checked and are clean. CI on `main` went red at the 2027 year rollover: `gatekeeper-confluence`'s
+`configurator.test.ts` expects date labels without a year ("Oct 20"), which the source drops only in the current
+year. The file's `beforeEach` now pins `Date` to 2026-11-04 (four added lines in an upstream test; drop them once
+upstream pins its own clock; other 2026-dated fixtures may need the same). Not retired: `rejectIfConnectionRemoved()` (still unproven dead) and the Microsoft
 `testTimeout` (upstream's config unchanged).
 
 ### 2026-12-25 sync (foundation `f3483298`, 2 commits from `e6d76b88`)

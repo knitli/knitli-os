@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessibleResource } from "../src/confluence-api";
 import { ConfluenceConfiguratorUI, displayText, searchTitle, type ConfiguratorAccount } from "../src/confluence-configurator";
 import { PATTERNS } from "./frame-host";
+import "./fork/pin-clock"; // fork: see the file
 
 const CLOUD = "5c121664-a643-497d-99b3-25e02a81f02f";
 const OTHER = "0d6e5c1a-0000-4000-8000-000000000000";
@@ -22,9 +23,6 @@ const route = (pattern: RegExp, handler: Handler | unknown) =>
   routes.unshift([pattern, typeof handler === "function" ? handler as Handler : () => json(handler)]);
 
 beforeEach(() => {
-  // Fork: pin "now" to the fixtures' year; a date label drops the year only in the current one.
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-04T12:00:00Z"));
   routes = [];
   requests = [];
   vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
@@ -35,10 +33,7 @@ beforeEach(() => {
     return match ? match[1](url, init) : json({ message: "Not found" }, 404);
   });
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 function ui(account: Partial<ConfiguratorAccount> = {}) {
   return new ConfluenceConfiguratorUI({

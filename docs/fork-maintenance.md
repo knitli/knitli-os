@@ -230,6 +230,16 @@ wrong).
 
 Intentional, reviewed differences from upstream. Keep this current.
 
+### 2027-01-01 run (foundation `f3483298`, no new upstream commits)
+
+Status: open. Upstream had nothing past the last sync, so this run made one tooling fix. `fork:sync` now
+adds the `foundation` remote (`https://github.com/cloudflare/cloudflare-os`) when a fresh clone or
+container lacks it (`ensureFoundationRemote()` in `scripts/fork/sync-upstream.ts`, Tier 1), so the scheduled
+run no longer fails at its first fetch. Future cost removed: a manual remote setup at the start of every
+fresh-container sync. No divergence changed; audit, `--verify` (106/106) and the survivor acks were
+re-checked and are clean. Not retired: `rejectIfConnectionRemoved()` (still unproven dead) and the Microsoft
+`testTimeout` (upstream's config unchanged).
+
 ### 2026-12-25 sync (foundation `f3483298`, 2 commits from `e6d76b88`)
 
 Status: merged (#105). Upstream range `e6d76b88..f3483298`: `gatekeeper-kit`
